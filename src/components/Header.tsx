@@ -128,15 +128,18 @@ export function Header() {
 
         <div className="flex items-center gap-2">
           <div className="hidden sm:block">{MotionToggle}</div>
-          <Magnetic className="hidden md:inline-flex">
-            <a
-              href="#contact"
-              onClick={go("contact")}
-              className="inline-flex h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-bold text-washi transition-colors hover:bg-vermilion"
-            >
-              Let&apos;s talk <ArrowUpRight size={16} aria-hidden="true" />
-            </a>
-          </Magnetic>
+          {/* Visibility lives on the wrapper: Magnetic always applies inline-flex. */}
+          <div className="hidden md:block">
+            <Magnetic>
+              <a
+                href="#contact"
+                onClick={go("contact")}
+                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-full bg-ink px-5 text-sm font-bold text-washi transition-colors hover:bg-vermilion"
+              >
+                Let&apos;s talk <ArrowUpRight size={16} aria-hidden="true" />
+              </a>
+            </Magnetic>
+          </div>
           <button
             type="button"
             className="grid h-11 w-11 place-items-center rounded-full border border-hairline md:hidden"
