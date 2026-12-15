@@ -10,10 +10,10 @@ export function Experience() {
   const [openIndex, setOpenIndex] = useState<number | null>(0);
 
   return (
-    <section id="journey" aria-labelledby="journey-title" className="relative scroll-mt-[72px] py-24 sm:py-32">
+    <section id="journey" aria-labelledby="journey-title" data-build-section="journey" className="relative scroll-mt-[72px] py-24 sm:py-32">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
         <SectionHeader
-          index="03"
+          index="05"
           eyebrow="Experience & Recognition"
           id="journey-title"
           title={
@@ -26,7 +26,7 @@ export function Experience() {
 
         <div className="mt-14 grid gap-14 lg:grid-cols-12 lg:gap-12">
           {/* Timeline accordion */}
-          <ol className="relative lg:col-span-7">
+          <ol data-build-part="" className="relative lg:col-span-7">
             <span className="absolute bottom-4 left-[7px] top-4 w-px bg-ink/15" aria-hidden="true" />
             {experience.map((role, i) => {
               const isOpen = openIndex === i;
@@ -98,7 +98,7 @@ export function Experience() {
           </ol>
 
           {/* Recognition table */}
-          <div className="lg:col-span-5">
+          <div data-build-part="" className="lg:col-span-5">
             <h3 className="display text-3xl text-ink">Recognition</h3>
             <p className="hand text-xl text-ink-muted">awards, certificates &amp; small milestones</p>
             <table className="mt-6 w-full border-collapse text-left">

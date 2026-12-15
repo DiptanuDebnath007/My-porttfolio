@@ -8,7 +8,7 @@ import { InkCover } from "@/components/InkCover";
 import { SectionHeader } from "@/components/SectionHeader";
 import { useMotion } from "@/components/providers/MotionProvider";
 
-const FILTERS: Array<"All" | ProjectCategory> = ["All", "Web App", "Creative", "Open Source", "Design"];
+const FILTERS: Array<"All" | ProjectCategory> = ["All", "Full-Stack", "App", "Creative", "Hardware"];
 
 type Selection = { project: Project; origin: "featured" | "archive" };
 
@@ -87,7 +87,7 @@ export function Work() {
   }, [selected, lenisRef]);
 
   return (
-    <section id="work" aria-labelledby="work-title" className="relative scroll-mt-[72px] py-24 sm:py-32">
+    <section id="work" aria-labelledby="work-title" data-build-section="work" className="relative scroll-mt-[72px] py-24 sm:py-32">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
         <SectionHeader
           index="01"
@@ -98,13 +98,13 @@ export function Work() {
               Selected <span className="text-vermilion">Work</span>
             </>
           }
-          aside="A few projects where performance, motion and craft had to agree with each other."
+          aside="Full-stack platforms and production apps first — with a little hardware and creative code on the side."
         />
 
         {/* Featured */}
         <ol className="mt-16 space-y-20 sm:space-y-28">
           {featured.map((p, i) => (
-            <li key={p.slug} className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
+            <li key={p.slug} data-build-part="" className="grid items-center gap-8 lg:grid-cols-12 lg:gap-12">
               <button
                 type="button"
                 onClick={open(p, "featured")}
@@ -149,7 +149,7 @@ export function Work() {
         </ol>
 
         {/* Archive */}
-        <div className="mt-28 border-t border-hairline pt-10">
+        <div data-build-part="" className="mt-28 border-t border-hairline pt-10">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
             <div>
               <h3 className="display text-4xl text-ink sm:text-5xl">The Archive</h3>

@@ -227,7 +227,8 @@ html[data-intro="pending"] [data-build-step] {
 .intro-layer {
   display: none;
 }
-html[data-intro] .intro-layer {
+html[data-intro] .intro-layer,
+html[data-site-build] .intro-layer {
   display: block;
 }
 .intro-skip {
@@ -236,7 +237,8 @@ html[data-intro] .intro-layer {
   transition: opacity 0.3s ease;
 }
 html[data-intro="pending"] .intro-skip,
-html[data-intro="building"] .intro-skip {
+html[data-intro="building"] .intro-skip,
+html[data-site-build] .intro-skip {
   opacity: 1;
   pointer-events: auto;
 }
@@ -292,18 +294,48 @@ html[data-intro="building"] .intro-skip {
 }
 
 /* ------------------------------------------------------------------ */
+/* Scroll-built sections: [data-build-section] > [data-build-part]     */
+/* Parts sit as faint sketches until a cursor team assembles them.     */
+/* ------------------------------------------------------------------ */
+
+html[data-site-build] [data-build-part] {
+  border-radius: 14px;
+  outline: 1.5px dashed transparent;
+  outline-offset: 8px;
+  transition: outline-color 0.3s ease;
+}
+html[data-site-build] [data-build-part] > * {
+  transition:
+    opacity 0.55s ease,
+    transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-site-build] [data-build-part]:not([data-part-built]) {
+  outline-color: rgba(20, 20, 19, 0.22);
+}
+html[data-site-build] [data-build-part]:not([data-part-built]) > * {
+  opacity: 0.15;
+}
+html[data-site-build] [data-build-part]:not([data-part-built]):not([data-build-part="fade"]) > * {
+  transform: translateY(14px) scale(0.985);
+}
+html[data-site-build] [data-build-part][data-part-active]:not([data-part-built]) {
+  outline-style: solid;
+  outline-color: var(--vermilion);
+}
+
+/* Failsafe: if scripts never run, show the sections after a few seconds. */
+html[data-site-build="pending"] [data-build-part] > * {
+  animation: intro-failsafe 0.4s 5s forwards;
+}
+
+/* ------------------------------------------------------------------ */
 /* Sleepy tiny house                                                   */
 /* ------------------------------------------------------------------ */
 
+/* Docked against the left wall; the component slides it out (transform only). */
 .tiny-house-dock {
-  left: max(12px, env(safe-area-inset-left));
-  bottom: max(12px, env(safe-area-inset-bottom));
-}
-@media (min-width: 640px) {
-  .tiny-house-dock {
-    left: max(16px, env(safe-area-inset-left));
-    bottom: max(16px, env(safe-area-inset-bottom));
-  }
+  left: env(safe-area-inset-left, 0px);
+  bottom: max(20px, calc(env(safe-area-inset-bottom) + 12px));
 }
 
 @keyframes window-breathe {
@@ -370,5 +402,115 @@ html[data-intro="building"] .intro-skip {
 @keyframes bubble-sheen {
   to {
     transform: rotate(360deg);
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Liquid-glass marquee tags                                           */
+/* ------------------------------------------------------------------ */
+
+.marquee {
+  --gap: 14px;
+  position: relative;
+  overflow: hidden;
+  padding-block: 18px;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+  mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
+}
+.marquee-track {
+  display: flex;
+  width: max-content;
+  gap: var(--gap);
+  animation: marquee-scroll var(--duration, 42s) linear infinite;
+  will-change: transform;
+}
+.marquee[data-reverse] .marquee-track {
+  animation-direction: reverse;
+}
+.marquee:hover .marquee-track,
+.marquee:focus-within .marquee-track {
+  animation-play-state: paused;
+}
+@keyframes marquee-scroll {
+  to {
+    transform: translateX(calc(-50% - var(--gap) / 2));
+  }
+}
+
+/* Soft colour pools behind the band, so the glass has something to refract. */
+.marquee-pools {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(28% 70% at 12% 55%, rgba(200, 62, 43, 0.16), transparent 70%),
+    radial-gradient(24% 80% at 46% 45%, rgba(217, 107, 39, 0.12), transparent 70%),
+    radial-gradient(30% 70% at 82% 60%, rgba(200, 62, 43, 0.14), transparent 70%),
+    radial-gradient(18% 60% at 66% 40%, rgba(20, 20, 19, 0.06), transparent 70%);
+  filter: blur(6px);
+}
+
+.glass-tag {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  height: 42px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+  white-space: nowrap;
+  isolation: isolate;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.42) 0%, rgba(255, 255, 255, 0.06) 52%, rgba(255, 255, 255, 0.18) 100%),
+    linear-gradient(135deg, rgba(200, 62, 43, 0.13), rgba(217, 107, 39, 0.04) 55%, rgba(200, 62, 43, 0.11));
+  -webkit-backdrop-filter: blur(12px) saturate(175%);
+  backdrop-filter: blur(12px) saturate(175%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.95),
+    inset 0 -8px 14px -8px rgba(200, 62, 43, 0.3),
+    inset 0 0 0 0.5px rgba(200, 62, 43, 0.2),
+    0 12px 26px -16px rgba(200, 62, 43, 0.6),
+    0 2px 6px -2px rgba(20, 20, 19, 0.12);
+}
+/* Specular streak across the top of the glass. */
+.glass-tag::before {
+  content: "";
+  position: absolute;
+  inset: 1px 12% auto;
+  height: 46%;
+  border-radius: 999px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.85), rgba(255, 255, 255, 0));
+  opacity: 0.75;
+  pointer-events: none;
+  z-index: -1;
+}
+/* Faint reddish caustic along the bottom rim. */
+.glass-tag::after {
+  content: "";
+  position: absolute;
+  inset: auto 18% 2px;
+  height: 30%;
+  border-radius: 999px;
+  background: radial-gradient(60% 100% at 50% 100%, rgba(200, 62, 43, 0.22), transparent 70%);
+  pointer-events: none;
+  z-index: -1;
+}
+.glass-tag-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--vermilion);
+  box-shadow: 0 0 10px rgba(200, 62, 43, 0.65);
+}
+@media (min-width: 640px) {
+  .glass-tag {
+    height: 48px;
+    padding: 0 22px;
+    font-size: 15px;
   }
 }

@@ -1,9 +1,9 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { animate, motion, useMotionValue, useTransform, type MotionValue } from "motion/react";
 import { useMotion } from "@/components/providers/MotionProvider";
-import { useIntroPhase } from "@/lib/intro";
+import { HOUSE_OPEN_EVENT, useBuildersHome } from "@/lib/intro";
 
 /**
  * Docked bottom-left: the house the builder cursors sleep in.
@@ -127,7 +127,7 @@ function HouseArt({ bulge, home }: { bulge: MotionValue<number>; home: boolean }
       <motion.path d={walls} fill="#F4EFE6" stroke="#141413" strokeWidth="2" strokeLinejoin="round" />
       {/* Window glow halo */}
       <circle
-        cx="24"
+        cx="40"
         cy="41.5"
         r="13"
         fill="url(#th-glow)"
@@ -136,7 +136,7 @@ function HouseArt({ bulge, home }: { bulge: MotionValue<number>; home: boolean }
       />
       {/* Window */}
       <rect
-        x="19"
+        x="35"
         y="37"
         width="10"
         height="9"
@@ -146,24 +146,24 @@ function HouseArt({ bulge, home }: { bulge: MotionValue<number>; home: boolean }
         strokeWidth="1.6"
         style={{ transition: "fill 0.9s ease" }}
       />
-      <path d="M24 37v9M19 41.5h10" stroke="#141413" strokeWidth="1.1" />
+      <path d="M40 37v9M35 41.5h10" stroke="#141413" strokeWidth="1.1" />
       {/* Door: open while the builders are out, closed once they are home. */}
       <path
         data-tiny-house-door=""
-        d="M36 56V45.5a4.5 4.5 0 0 1 9 0V56Z"
+        d="M19 56V45.5a4.5 4.5 0 0 1 9 0V56Z"
         fill={home ? "#141413" : "#2B2622"}
         stroke="#141413"
         strokeWidth="1.8"
       />
       <path
-        d="M45 56V45.5l4.5-2V56Z"
+        d="M19 56V45.5l-4.5-2V56Z"
         fill="#C83E2B"
         stroke="#141413"
         strokeWidth="1.4"
         strokeLinejoin="round"
         style={{ opacity: home ? 0 : 1, transition: "opacity 0.4s ease" }}
       />
-      <circle cx="42.6" cy="50.5" r="0.9" fill="#F4EFE6" style={{ opacity: home ? 1 : 0 }} />
+      <circle cx="21.4" cy="50.5" r="0.9" fill="#F4EFE6" style={{ opacity: home ? 1 : 0 }} />
       {/* Roof */}
       <motion.path d={roof} fill="#C83E2B" stroke="#141413" strokeWidth="2" strokeLinejoin="round" />
       <path d="M17 26.5 L32 14" stroke="#F4EFE6" strokeOpacity="0.4" strokeWidth="1.3" strokeLinecap="round" />
@@ -171,25 +171,51 @@ function HouseArt({ bulge, home }: { bulge: MotionValue<number>; home: boolean }
   );
 }
 
+const SLIDE_SPRING = { type: "spring" as const, stiffness: 260, damping: 24 };
+const TUCK_AFTER_MS = 5000;
+
 export function SleepyTinyHouse() {
   const { motionEnabled } = useMotion();
-  const phase = useIntroPhase();
-  const home = phase === "done";
+  const home = useBuildersHome();
   const [bubbles, setBubbles] = useState<Bubble[]>([]);
   const nextId = useRef(0);
   const squishToken = useRef(0);
+  const tuckTimer = useRef(0);
 
   const sx = useMotionValue(1);
   const sy = useMotionValue(1);
   const opacity = useMotionValue(1);
+  // 0 = peeking out of the left wall, 1 = fully out.
+  const slide = useMotionValue(0);
+  const x = useTransform(slide, (v) => `calc(${(-48 + v * 48).toFixed(2)}% + ${(v * 12).toFixed(2)}px)`);
   // Walls and roof bulge with the horizontal squash.
   const bulge = useTransform(sx, (v) => Math.max(-0.8, Math.min(1.6, (v - 1) / 0.24)));
+
+  const scheduleTuck = useCallback(() => {
+    window.clearTimeout(tuckTimer.current);
+    tuckTimer.current = window.setTimeout(() => animate(slide, 0, SLIDE_SPRING), TUCK_AFTER_MS);
+  }, [slide]);
+
+  const slideOut = useCallback(() => {
+    animate(slide, 1, SLIDE_SPRING);
+    scheduleTuck();
+  }, [slide, scheduleTuck]);
+
+  // The builders ask the house to open its door when they come home.
+  useEffect(() => {
+    window.addEventListener(HOUSE_OPEN_EVENT, slideOut);
+    return () => {
+      window.removeEventListener(HOUSE_OPEN_EVENT, slideOut);
+      window.clearTimeout(tuckTimer.current);
+    };
+  }, [slideOut]);
 
   const removeBubble = useCallback((id: number) => {
     setBubbles((prev) => prev.filter((b) => b.id !== id));
   }, []);
 
   const onClick = () => {
+    slideOut();
     if (!motionEnabled) {
       animate(opacity, [1, 0.55, 1], { duration: 0.7, ease: "easeInOut" });
       return;
@@ -212,7 +238,10 @@ export function SleepyTinyHouse() {
   };
 
   return (
-    <div className="tiny-house-dock group fixed z-50 h-12 w-12 sm:h-[60px] sm:w-[60px]">
+    <motion.div
+      className="tiny-house-dock group fixed z-50 h-[52px] w-[52px] sm:h-[60px] sm:w-[60px]"
+      style={{ x }}
+    >
       {/* Bubbles rise from the chimney. */}
       <div className="pointer-events-none absolute left-[69%] top-[16%]" aria-hidden="true">
         {bubbles.map((b) => (
@@ -223,19 +252,22 @@ export function SleepyTinyHouse() {
       <motion.button
         type="button"
         onClick={onClick}
+        onFocus={slideOut}
+        onBlur={scheduleTuck}
         aria-label="Wake up the builder cursors"
-        className="relative block h-full w-full min-h-11 min-w-11 cursor-pointer rounded-xl outline-offset-4"
+        // The ::after strip widens the hit area past the wall while peeking (44px+).
+        className="relative block h-full w-full cursor-pointer rounded-xl outline-offset-4 after:absolute after:inset-y-0 after:-right-[18px] after:w-[18px] after:content-['']"
         style={{ scaleX: sx, scaleY: sy, opacity, transformOrigin: "50% 100%" }}
       >
         <HouseArt bulge={bulge} home={home} />
       </motion.button>
 
       <span
-        className="hand pointer-events-none absolute bottom-full left-1 mb-1 hidden whitespace-nowrap text-lg text-ink-muted opacity-0 transition-opacity duration-300 group-hover:opacity-100 md:block"
+        className="hand pointer-events-none absolute bottom-1 left-full ml-3 hidden whitespace-nowrap text-lg text-ink-muted opacity-0 transition-opacity duration-300 group-hover:opacity-100 md:block"
         aria-hidden="true"
       >
         {home ? "shh… the builders are asleep" : "builders at work"}
       </span>
-    </div>
+    </motion.div>
   );
 }

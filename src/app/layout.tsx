@@ -37,8 +37,9 @@ export const viewport: Viewport = {
 };
 
 /**
- * Decides, before paint, whether the cursor-builder intro plays:
- * first visit in this session (or ?intro=1), and motion allowed.
+ * Decides, before paint, whether the cursor builders work: the hero intro on the
+ * first visit in this session, the rest of the site until it has been fully built
+ * once (or always with ?intro=1) — and only when motion is allowed.
  * Keep the keys in sync with src/lib/intro.ts.
  */
 const INTRO_BOOT_SCRIPT = `(function(){try{
@@ -46,8 +47,9 @@ var d=document.documentElement;
 var force=new URLSearchParams(location.search).get('intro')==='1';
 var pref=null;try{pref=localStorage.getItem('sumi-motion')}catch(e){}
 var still=pref?pref==='off':matchMedia('(prefers-reduced-motion: reduce)').matches;
-var seen=false;try{seen=sessionStorage.getItem('portfolio-intro-built')==='1'}catch(e){}
+var seen=false,done=false;try{seen=sessionStorage.getItem('portfolio-intro-built')==='1';done=sessionStorage.getItem('portfolio-full-build-done')==='1'}catch(e){}
 if(!still&&(force||!seen))d.setAttribute('data-intro','pending');
+if(!still&&(force||!done))d.setAttribute('data-site-build','pending');
 }catch(e){}})();`;
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

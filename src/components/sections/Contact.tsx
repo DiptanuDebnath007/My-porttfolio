@@ -1,18 +1,20 @@
 "use client";
 
 import { useState } from "react";
-import { ArrowUpRight, Check, Copy, Send } from "lucide-react";
+import { ArrowUpRight, Check, Copy, LoaderCircle, Send } from "lucide-react";
 import { profile } from "@/data/portfolio";
 import { SectionHeader } from "@/components/SectionHeader";
 import { Magnetic } from "@/components/Magnetic";
+import { sendContactEmail } from "@/lib/emailjs";
 
-const PROJECT_TYPES = ["Website", "Web app", "Creative / motion", "Design system", "Something else"];
+const PROJECT_TYPES = ["Web platform", "Mobile app", "Website", "Photography / editing", "Something else"];
 const BUDGETS = ["< $5k", "$5k – $15k", "$15k – $40k", "$40k +", "Not sure yet"];
 
 export function Contact() {
   const [copied, setCopied] = useState(false);
   const [types, setTypes] = useState<string[]>([]);
-  const [sent, setSent] = useState(false);
+  const [status, setStatus] = useState<"idle" | "sending" | "sent" | "error">("idle");
+  const [error, setError] = useState("");
 
   const copy = async () => {
     try {
@@ -24,32 +26,56 @@ export function Contact() {
     }
   };
 
-  // No backend: compose the brief into an email the visitor sends themselves.
-  const onSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+  // Sends the brief straight to the inbox through EmailJS (see src/lib/emailjs.ts).
+  const onSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    const data = new FormData(e.currentTarget);
-    const name = String(data.get("name") ?? "");
-    const body = [
-      `Name: ${name}`,
-      `Email: ${data.get("email") ?? ""}`,
-      `Project type: ${types.join(", ") || "—"}`,
-      `Budget: ${data.get("budget") ?? "—"}`,
-      "",
-      String(data.get("message") ?? ""),
-    ].join("\n");
-    const subject = `Project brief from ${name || "a visitor"}`;
-    window.location.href = `mailto:${profile.email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
-    setSent(true);
+    if (status === "sending") return;
+    const form = e.currentTarget;
+    const data = new FormData(form);
+    // Honeypot: real people never see or fill this field.
+    if (String(data.get("company_website") ?? "").trim()) {
+      setStatus("sent");
+      return;
+    }
+    const name = String(data.get("name") ?? "").trim();
+    const email = String(data.get("email") ?? "").trim();
+    const message = String(data.get("message") ?? "").trim();
+    const budget = String(data.get("budget") ?? "").trim() || "Not specified";
+    const scope = types.join(", ") || "Not specified";
+    if (!name || !email || !message) {
+      setError("Please fill in your name, email and a message.");
+      setStatus("error");
+      return;
+    }
+
+    setStatus("sending");
+    setError("");
+    try {
+      await sendContactEmail({
+        name,
+        email,
+        subject: `Portfolio brief from ${name}${types.length ? ` — ${scope}` : ""}`,
+        scope,
+        budget,
+        message: `${message}\n\n—\nProject type: ${scope}\nBudget: ${budget}\nReply to: ${email}`,
+      });
+      form.reset();
+      setTypes([]);
+      setStatus("sent");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Something went wrong.");
+      setStatus("error");
+    }
   };
 
   const field =
     "mt-2 w-full rounded-2xl border border-hairline bg-washi/70 px-4 text-[15px] font-medium text-ink placeholder:text-ink-muted/60 focus:border-ink focus:outline-none";
 
   return (
-    <section id="contact" aria-labelledby="contact-title" className="relative scroll-mt-[72px] pb-28 pt-24 sm:pt-32">
+    <section id="contact" aria-labelledby="contact-title" data-build-section="contact" className="relative scroll-mt-[72px] pb-28 pt-24 sm:pt-32">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
         <SectionHeader
-          index="04"
+          index="06"
           eyebrow="Contact & Collaboration"
           id="contact-title"
           title={
@@ -61,7 +87,7 @@ export function Contact() {
         />
 
         <div className="mt-14 grid gap-12 lg:grid-cols-12">
-          <div className="lg:col-span-5">
+          <div data-build-part="" className="lg:col-span-5">
             <p className="text-xs font-bold uppercase tracking-[0.2em] text-ink-muted">Write directly</p>
             <a
               href={`mailto:${profile.email}`}
@@ -111,14 +137,23 @@ export function Contact() {
           </div>
 
           <form
+            data-build-part=""
             onSubmit={onSubmit}
-            className="ink-card rounded-[26px] bg-washi/60 p-5 backdrop-blur-[2px] sm:p-8 lg:col-span-7"
+            className="ink-card relative rounded-[26px] bg-washi/60 p-5 backdrop-blur-[2px] sm:p-8 lg:col-span-7"
             aria-describedby="brief-note"
+            aria-busy={status === "sending"}
           >
             <h3 className="display text-3xl text-ink">Project brief</h3>
             <p id="brief-note" className="hand text-xl text-ink-muted">
-              opens your mail app with everything filled in
+              lands straight in my inbox — I usually reply within two days
             </p>
+            {/* Honeypot for spam bots: hidden from people and assistive tech. */}
+            <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
+              <label>
+                Leave this empty
+                <input name="company_website" tabIndex={-1} autoComplete="off" />
+              </label>
+            </div>
             <div className="mt-6 grid gap-5 sm:grid-cols-2">
               <label className="block text-sm font-bold text-ink">
                 Name
@@ -188,19 +223,41 @@ export function Contact() {
               <Magnetic>
                 <button
                   type="submit"
-                  className="inline-flex h-12 items-center gap-2 rounded-full bg-vermilion px-7 text-sm font-bold text-washi transition-colors hover:bg-ink"
+                  disabled={status === "sending"}
+                  className="inline-flex h-12 items-center gap-2 rounded-full bg-vermilion px-7 text-sm font-bold text-washi transition-colors hover:bg-ink disabled:cursor-wait disabled:opacity-70"
                 >
-                  Send brief <Send size={16} aria-hidden="true" />
+                  {status === "sending" ? (
+                    <>
+                      Sending <LoaderCircle size={16} className="animate-spin" aria-hidden="true" />
+                    </>
+                  ) : (
+                    <>
+                      Send brief <Send size={16} aria-hidden="true" />
+                    </>
+                  )}
                 </button>
               </Magnetic>
-              <p className="text-sm text-ink-muted" role="status">
-                {sent ? "Your mail app should open with the brief ready to send." : ""}
-              </p>
+              <div className="min-h-5 text-sm" role="status" aria-live="polite">
+                {status === "sent" && (
+                  <p className="flex items-center gap-1.5 font-bold text-moss">
+                    <Check size={16} aria-hidden="true" /> Thanks — your message is on its way. I&apos;ll be in touch soon.
+                  </p>
+                )}
+                {status === "error" && (
+                  <p className="text-vermilion">
+                    Couldn&apos;t send that: {error}{" "}
+                    <a href={`mailto:${profile.email}`} className="font-bold underline underline-offset-2">
+                      Email me directly
+                    </a>
+                    .
+                  </p>
+                )}
+              </div>
             </div>
           </form>
         </div>
 
-        <footer className="mt-24 flex flex-col gap-4 border-t border-hairline pt-6 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between">
+        <footer data-build-part="" className="mt-24 flex flex-col gap-4 border-t border-hairline pt-6 text-sm text-ink-muted sm:flex-row sm:items-center sm:justify-between">
           <p>
             © {profile.firstName} {profile.lastName}. Made with ink, code &amp; patience.
           </p>

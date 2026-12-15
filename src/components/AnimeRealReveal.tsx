@@ -13,7 +13,10 @@ type Props = {
   feather?: number;
   /** How long the revealed area takes to heal, in ms. */
   fadeOutDuration?: number;
-  /** Alignment of the anime layer relative to the photo (CSS px of the stage, and a scale factor). */
+  /**
+   * Alignment of the anime layer over the photo: offsets are fractions of the stage's
+   * width/height (so they hold at every screen size), scale is applied about the centre.
+   */
   offsetX?: number;
   offsetY?: number;
   scale?: number;
@@ -43,8 +46,8 @@ function coverRect(img: HTMLImageElement, w: number, h: number, offsetX = 0, off
 }
 
 export function AnimeRealReveal({
-  realSrc = "/images/original-photo.png",
-  animeSrc = "/images/anime-portrait.png",
+  realSrc = "/images/original-photo.webp",
+  animeSrc = "/images/anime-portrait.webp",
   alt = "Portrait",
   radius = 100,
   feather = 45,
@@ -250,7 +253,7 @@ export function AnimeRealReveal({
       if (lctx) {
         lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         lctx.imageSmoothingQuality = "high";
-        const r = coverRect(imgs.anime, w, h, offsetX, offsetY, scale);
+        const r = coverRect(imgs.anime, w, h, offsetX * w, offsetY * h, scale);
         lctx.drawImage(imgs.anime, r.x, r.y, r.w, r.h);
       }
       animeLayerRef.current = layer;
@@ -359,10 +362,10 @@ export function AnimeRealReveal({
           </div>
           <div className="relative mx-auto h-1/2 w-3/4">
             <div className="absolute inset-0 translate-x-3 translate-y-3 rounded-2xl border border-ink/30 bg-washi p-3 text-xs">
-              <span className="font-bold">Bottom</span> · original-photo.png
+              <span className="font-bold">Bottom</span> · original-photo.webp
             </div>
             <div className="absolute inset-0 rounded-2xl border border-ink bg-washi/90 p-3 text-xs">
-              <span className="font-bold">Top</span> · anime-portrait.png
+              <span className="font-bold">Top</span> · anime-portrait.webp
             </div>
           </div>
           <p className="text-xs leading-relaxed text-ink-muted">
@@ -386,8 +389,15 @@ export function AnimeRealReveal({
         tabIndex={0}
         aria-pressed={revealAll}
         aria-label={`${alt}. Illustrated portrait; press to ${revealAll ? "show the illustration" : "reveal the photograph"}.`}
-        className="group relative aspect-[2/3] w-full select-none overflow-hidden rounded-[28px] bg-washi-deep md:cursor-none"
-        style={{ touchAction: "pan-y" }}
+        // Cut-out portraits sit straight on the paper: a faint ink wash behind them,
+        // and the waist-level crop fades out instead of ending in a hard edge.
+        className="group relative aspect-[2/3] w-full select-none overflow-hidden rounded-[28px] md:cursor-none"
+        style={{
+          touchAction: "pan-y",
+          background: "radial-gradient(ellipse 62% 48% at 52% 46%, rgba(20,20,19,0.07), rgba(20,20,19,0) 70%)",
+          WebkitMaskImage: "linear-gradient(to bottom, #000 82%, transparent 100%)",
+          maskImage: "linear-gradient(to bottom, #000 82%, transparent 100%)",
+        }}
         onPointerEnter={onPointerEnter}
         onPointerMove={onPointerMove}
         onPointerDown={onPointerDown}
@@ -412,10 +422,8 @@ export function AnimeRealReveal({
           aria-hidden="true"
         />
         {status === "loading" && (
-          <div className="absolute inset-0 animate-pulse bg-gradient-to-b from-washi-deep to-washi" aria-hidden="true" />
+          <div className="absolute inset-x-[18%] inset-y-[10%] animate-pulse rounded-[45%] bg-washi-deep/70" aria-hidden="true" />
         )}
-        {/* Hairline frame. */}
-        <div className="pointer-events-none absolute inset-0 rounded-[28px] ring-1 ring-inset ring-ink/10" aria-hidden="true" />
         {/* Magnetic REVEAL badge (fine pointers only). */}
         <div
           ref={badgeRef}

@@ -3,7 +3,7 @@ import { SectionHeader } from "@/components/SectionHeader";
 
 export function Skills() {
   return (
-    <section id="craft" aria-labelledby="craft-title" className="relative scroll-mt-[72px] py-24 sm:py-32">
+    <section id="craft" aria-labelledby="craft-title" data-build-section="craft" className="relative scroll-mt-[72px] py-24 sm:py-32">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
         <SectionHeader
           index="02"
@@ -14,12 +14,13 @@ export function Skills() {
               Skills &amp; <span className="text-moss">Craft</span>
             </>
           }
-          aside="Tools change. The discipline stays: build it light, make it accessible, then make it sing."
+          aside="The stack I reach for to take a product from schema to store listing — and the crafts I love outside it."
         />
 
         <div className="mt-14 grid gap-4 md:grid-cols-3">
           {skillGroups.map((group, gi) => (
             <article
+              data-build-part=""
               key={group.title}
               className="ink-card group relative overflow-hidden rounded-[22px] bg-washi/60 p-6 backdrop-blur-[2px] sm:p-8"
             >

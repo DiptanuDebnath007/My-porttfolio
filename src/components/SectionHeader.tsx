@@ -15,7 +15,7 @@ export function SectionHeader({
   id: string;
 }) {
   return (
-    <div className="grid gap-6 border-t border-hairline pt-6 lg:grid-cols-12 lg:items-end">
+    <div data-build-part="" className="grid gap-6 border-t border-hairline pt-6 lg:grid-cols-12 lg:items-end">
       <div className="lg:col-span-8">
         <p className="flex items-center gap-3 text-xs font-bold uppercase tracking-[0.22em] text-ink-muted">
           <span className="text-vermilion">{index}</span>

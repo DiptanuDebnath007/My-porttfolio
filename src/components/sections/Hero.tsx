@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import Image from "next/image";
 import { gsap } from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
-import { ArrowDown, ArrowUpRight, Download } from "lucide-react";
+import { ArrowDown, ArrowUpRight, Download, Layers, Smartphone } from "lucide-react";
 import { profile } from "@/data/portfolio";
 import { InkHeading } from "@/components/InkHeading";
 import { AnimeRealReveal } from "@/components/AnimeRealReveal";
@@ -62,7 +63,17 @@ export function Hero() {
           <p className="mt-6 max-w-xl text-lg font-extrabold tracking-tight text-ink sm:text-xl">
             {profile.role}
           </p>
-          <p className="mt-3 max-w-lg text-base leading-relaxed text-ink-muted">{profile.intro}</p>
+          <ul className="mt-4 grid max-w-xl gap-x-6 gap-y-3 sm:grid-cols-2" aria-label="Primary highlights">
+            {profile.highlights.map((h, i) => (
+              <li key={h.title} className="border-l-2 border-vermilion/70 pl-3">
+                <span className="flex items-center gap-1.5 text-sm font-extrabold text-ink">
+                  {i === 0 ? <Layers size={14} aria-hidden="true" /> : <Smartphone size={14} aria-hidden="true" />}
+                  {h.title}
+                </span>
+                <span className="mt-0.5 block text-sm leading-snug text-ink-muted">{h.body}</span>
+              </li>
+            ))}
+          </ul>
           </div>
 
           <div data-build-step="4">
@@ -110,16 +121,20 @@ export function Hero() {
               墨絵 · 紅葉
             </p>
             <div
-              className="absolute -right-3 top-8 z-10 grid h-14 w-14 rotate-6 place-items-center rounded-md bg-vermilion text-xl font-black leading-none text-washi shadow-[0_10px_24px_-12px_rgba(200,62,43,0.8)]"
+              className="absolute -right-3 top-8 z-10 grid h-16 w-16 rotate-6 place-items-center rounded-full bg-washi shadow-[0_10px_24px_-12px_rgba(20,20,19,0.55)] ring-1 ring-ink/10"
               aria-hidden="true"
             >
-              <span className="grid h-11 w-11 place-items-center rounded-[4px] border border-washi/50">真</span>
+              <Image src="/images/logo.png" alt="" width={52} height={52} className="h-[52px] w-[52px]" />
             </div>
             <AnimeRealReveal
               alt={`${profile.firstName} ${profile.lastName}`}
               radius={100}
               feather={45}
               fadeOutDuration={400}
+              // Measured so the illustration's glasses, eyes and jaw sit on the photo's.
+              offsetX={0.008}
+              offsetY={0.026}
+              scale={0.98}
             />
           </div>
         </div>

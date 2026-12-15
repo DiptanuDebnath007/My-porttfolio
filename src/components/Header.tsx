@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Image from "next/image";
 import { AnimatePresence, LayoutGroup, motion } from "motion/react";
 import { ArrowUpRight, Menu, Pause, Wind, X } from "lucide-react";
 import { navItems, profile } from "@/data/portfolio";
@@ -94,13 +95,21 @@ export function Header() {
           className="group flex min-h-11 items-center gap-2.5"
           aria-label={`${profile.firstName} ${profile.lastName}, back to top`}
         >
-          <span className="grid h-8 w-8 place-items-center rounded-[6px] bg-vermilion text-[13px] font-extrabold text-washi shadow-[inset_0_0_0_2px_rgba(244,239,230,0.35)]">
-            墨
+          {/* Paper disc keeps the ink logo legible over the maple branch behind the header. */}
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-washi shadow-[0_2px_10px_-2px_rgba(20,20,19,0.25)] ring-1 ring-ink/10">
+            <Image
+              src="/images/logo.png"
+              alt=""
+              width={36}
+              height={36}
+              preload
+              className="h-9 w-9 transition-transform duration-500 group-hover:rotate-[-12deg]"
+            />
           </span>
           <span className="display text-[26px] leading-none tracking-[0.04em]">{profile.wordmark}</span>
         </a>
 
-        <nav aria-label="Primary" className="hidden md:block">
+        <nav aria-label="Primary" className="hidden lg:block">
           <LayoutGroup id="nav">
             <ul className="flex items-center gap-1">
               {navItems.map((item) => (
@@ -109,13 +118,13 @@ export function Header() {
                     href={`#${item.id}`}
                     onClick={go(item.id)}
                     aria-current={active === item.id ? "true" : undefined}
-                    className="relative flex min-h-11 items-center px-4 text-sm font-semibold text-ink-muted transition-colors hover:text-ink aria-[current]:text-ink"
+                    className="relative flex min-h-11 items-center px-3 text-sm xl:px-4 font-semibold text-ink-muted transition-colors hover:text-ink aria-[current]:text-ink"
                   >
                     {item.label}
                     {active === item.id && (
                       <motion.span
                         layoutId="nav-underline"
-                        className="absolute inset-x-4 bottom-2 h-[2px] rounded-full bg-vermilion"
+                        className="absolute inset-x-3 bottom-2 xl:inset-x-4 h-[2px] rounded-full bg-vermilion"
                         transition={{ type: "spring", stiffness: 380, damping: 32 }}
                       />
                     )}
@@ -129,7 +138,7 @@ export function Header() {
         <div className="flex items-center gap-2">
           <div className="hidden sm:block">{MotionToggle}</div>
           {/* Visibility lives on the wrapper: Magnetic always applies inline-flex. */}
-          <div className="hidden md:block">
+          <div className="hidden lg:block">
             <Magnetic>
               <a
                 href="#contact"
@@ -142,7 +151,7 @@ export function Header() {
           </div>
           <button
             type="button"
-            className="grid h-11 w-11 place-items-center rounded-full border border-hairline md:hidden"
+            className="grid h-11 w-11 place-items-center rounded-full border border-hairline lg:hidden"
             aria-expanded={open}
             aria-controls="mobile-nav"
             aria-label={open ? "Close menu" : "Open menu"}
@@ -162,7 +171,7 @@ export function Header() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -8 }}
             transition={{ duration: 0.22 }}
-            className="border-t border-hairline bg-washi/95 px-4 pb-6 pt-2 backdrop-blur-md md:hidden"
+            className="border-t border-hairline bg-washi/95 px-4 pb-6 pt-2 backdrop-blur-md lg:hidden"
           >
             <ul>
               {navItems.map((item, i) => (
