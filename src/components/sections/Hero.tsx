@@ -133,8 +133,8 @@ export function Hero() {
               fadeOutDuration={400}
               // Measured so the illustration's glasses, eyes and jaw sit on the photo's.
               offsetX={0.008}
-              offsetY={0.026}
-              scale={0.98}
+              offsetY={0.032}
+              scale={1}
             />
           </div>
         </div>
