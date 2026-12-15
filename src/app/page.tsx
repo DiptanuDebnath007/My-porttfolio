@@ -5,6 +5,8 @@ import { Work } from "@/components/sections/Work";
 import { Skills } from "@/components/sections/Skills";
 import { Experience } from "@/components/sections/Experience";
 import { Contact } from "@/components/sections/Contact";
+import { CursorBuilderIntro } from "@/components/CursorBuilderIntro";
+import { SleepyTinyHouse } from "@/components/SleepyTinyHouse";
 
 export default function Home() {
   return (
@@ -18,6 +20,8 @@ export default function Home() {
         <Experience />
         <Contact />
       </main>
+      <SleepyTinyHouse />
+      <CursorBuilderIntro />
     </>
   );
 }

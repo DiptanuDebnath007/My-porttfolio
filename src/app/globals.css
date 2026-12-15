@@ -165,3 +165,210 @@ html[data-motion="off"] *::after {
   white-space: nowrap;
   border: 0;
 }
+
+/* ------------------------------------------------------------------ */
+/* Cursor-builder intro                                                */
+/* data-intro on <html>: pending → building → retiring → (removed)     */
+/* ------------------------------------------------------------------ */
+
+html[data-intro="pending"],
+html[data-intro="building"] {
+  overflow: hidden;
+}
+
+/* Lock the page while the cursors work (the Skip button lives outside). */
+html[data-intro="pending"] #main,
+html[data-intro="pending"] #site-header,
+html[data-intro="building"] #main,
+html[data-intro="building"] #site-header {
+  pointer-events: none;
+}
+
+html[data-intro] [data-build-step] {
+  transition:
+    opacity 0.55s ease,
+    transform 0.7s cubic-bezier(0.2, 0.8, 0.2, 1),
+    clip-path 0.6s cubic-bezier(0.65, 0, 0.35, 1);
+}
+
+/* Skeleton states before a cursor team touches the section. */
+html[data-intro] [data-build-step]:not([data-built]) {
+  opacity: 0;
+}
+html[data-intro] [data-build-step="1"]:not([data-built]) {
+  transform: translateY(-28px);
+}
+html[data-intro] [data-build-step="2"]:not([data-built]) {
+  clip-path: inset(0 100% 0 0);
+}
+html[data-intro] [data-build-step="3"]:not([data-built]) {
+  transform: scale(0.94);
+  clip-path: inset(6% 6% 6% 6% round 28px);
+}
+html[data-intro] [data-build-step="4"]:not([data-built]) {
+  transform: translateY(18px);
+}
+html[data-intro] [data-build-step][data-built] {
+  clip-path: inset(0 0 0 0);
+}
+
+/* Failsafe: if scripts never run, reveal the page after a few seconds. */
+@keyframes intro-failsafe {
+  to {
+    opacity: 1;
+    transform: none;
+    clip-path: none;
+  }
+}
+html[data-intro="pending"] [data-build-step] {
+  animation: intro-failsafe 0.4s 4.5s forwards;
+}
+
+.intro-layer {
+  display: none;
+}
+html[data-intro] .intro-layer {
+  display: block;
+}
+.intro-skip {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+}
+html[data-intro="pending"] .intro-skip,
+html[data-intro="building"] .intro-skip {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Figma-style wireframe frames drawn by the overlay. */
+.build-frame {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border: 1.5px dashed rgba(20, 20, 19, 0.32);
+  border-radius: 14px;
+  opacity: 0;
+  transition:
+    opacity 0.35s ease,
+    border-color 0.25s ease;
+}
+.build-frame[data-state="idle"] {
+  opacity: 1;
+}
+.build-frame[data-state="active"] {
+  opacity: 1;
+  border-style: solid;
+  border-color: var(--vermilion);
+}
+.build-frame[data-state="done"] {
+  opacity: 0;
+  border-style: solid;
+  border-color: var(--vermilion);
+}
+.build-frame-handle {
+  position: absolute;
+  width: 7px;
+  height: 7px;
+  background: var(--washi);
+  border: 1.5px solid currentColor;
+}
+.build-frame-label {
+  position: absolute;
+  left: -1px;
+  top: -22px;
+  padding: 2px 7px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--washi);
+  background: rgba(20, 20, 19, 0.55);
+  white-space: nowrap;
+}
+.build-frame[data-state="active"] .build-frame-label {
+  background: var(--vermilion);
+}
+
+/* ------------------------------------------------------------------ */
+/* Sleepy tiny house                                                   */
+/* ------------------------------------------------------------------ */
+
+.tiny-house-dock {
+  left: max(12px, env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+}
+@media (min-width: 640px) {
+  .tiny-house-dock {
+    left: max(16px, env(safe-area-inset-left));
+    bottom: max(16px, env(safe-area-inset-bottom));
+  }
+}
+
+@keyframes window-breathe {
+  0%,
+  100% {
+    opacity: 0.85;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+.tiny-house-glow {
+  animation: window-breathe 3.6s ease-in-out infinite;
+}
+
+/* Thin-film soap bubble. */
+.soap-bubble {
+  position: relative;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.04) 0 55%, rgba(255, 255, 255, 0.32) 72%, rgba(255, 255, 255, 0) 100%),
+    radial-gradient(circle at 70% 78%, rgba(190, 220, 255, 0.22), transparent 55%),
+    rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.7),
+    inset 0 0 10px rgba(255, 255, 255, 0.45),
+    0 0 0 0.5px rgba(20, 20, 19, 0.16),
+    0 6px 14px -8px rgba(20, 20, 19, 0.25);
+  backdrop-filter: saturate(1.15) brightness(1.04);
+  -webkit-backdrop-filter: saturate(1.15) brightness(1.04);
+}
+/* Iridescent pastel rim. */
+.soap-bubble::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    rgba(255, 130, 170, 0.55),
+    rgba(255, 214, 120, 0.5),
+    rgba(130, 230, 190, 0.5),
+    rgba(120, 175, 255, 0.55),
+    rgba(214, 140, 255, 0.5),
+    rgba(255, 130, 170, 0.55)
+  );
+  -webkit-mask: radial-gradient(circle, transparent 60%, #000 74%, #000 100%);
+  mask: radial-gradient(circle, transparent 60%, #000 74%, #000 100%);
+  animation: bubble-sheen 3.2s linear infinite;
+}
+/* Specular crescent reflection. */
+.soap-bubble::after {
+  content: "";
+  position: absolute;
+  inset: 12%;
+  border-radius: 50%;
+  border-top: 2px solid rgba(255, 255, 255, 0.95);
+  border-left: 1px solid rgba(255, 255, 255, 0.5);
+  border-right: 0 solid transparent;
+  border-bottom: 0 solid transparent;
+  transform: rotate(-28deg);
+  filter: blur(0.3px);
+}
+@keyframes bubble-sheen {
+  to {
+    transform: rotate(360deg);
+  }
+}

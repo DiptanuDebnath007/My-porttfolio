@@ -79,6 +79,8 @@ export function Header() {
 
   return (
     <header
+      id="site-header"
+      data-build-step="1"
       className={`fixed inset-x-0 top-0 z-50 transition-[background-color,border-color,backdrop-filter] duration-300 ${
         scrolled || open
           ? "border-b border-hairline bg-washi/80 backdrop-blur-md"

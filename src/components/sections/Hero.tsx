@@ -44,6 +44,7 @@ export function Hero() {
     >
       <div className="mx-auto grid w-full max-w-[1600px] items-center gap-12 px-4 sm:px-8 lg:grid-cols-12 lg:gap-8 lg:px-12">
         <div ref={textRef} className="relative lg:col-span-7 lg:pl-[4vw] xl:pl-[6vw]">
+          <div data-build-step="2">
           <p className="inline-flex min-h-9 items-center gap-2.5 rounded-full border border-hairline bg-washi/70 px-3.5 text-xs font-bold uppercase tracking-[0.16em] text-ink backdrop-blur-sm">
             <span className="pulse-dot h-2 w-2 rounded-full bg-moss" aria-hidden="true" />
             {profile.availability}
@@ -62,7 +63,9 @@ export function Hero() {
             {profile.role}
           </p>
           <p className="mt-3 max-w-lg text-base leading-relaxed text-ink-muted">{profile.intro}</p>
+          </div>
 
+          <div data-build-step="4">
           <div className="mt-8 flex flex-wrap items-center gap-3">
             <Magnetic>
               <a
@@ -94,9 +97,10 @@ export function Hero() {
               </div>
             ))}
           </dl>
+          </div>
         </div>
 
-        <div className="relative lg:col-span-5">
+        <div className="relative lg:col-span-5" data-build-step="3">
           <div ref={portraitRef} className="relative mx-auto w-full max-w-[440px] will-change-transform">
             {/* Vertical sumi-e caption and hanko seal. */}
             <p
@@ -121,7 +125,8 @@ export function Hero() {
         </div>
       </div>
 
-      <div className="pointer-events-none absolute bottom-8 left-6 hidden xl:block">
+      {/* Right edge: the bottom-left corner belongs to the tiny house. */}
+      <div className="pointer-events-none absolute bottom-28 right-3 hidden xl:block">
         <Magnetic className="pointer-events-auto">
           <a
             href="#work"

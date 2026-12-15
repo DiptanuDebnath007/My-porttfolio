@@ -36,6 +36,20 @@ export const viewport: Viewport = {
   colorScheme: "light",
 };
 
+/**
+ * Decides, before paint, whether the cursor-builder intro plays:
+ * first visit in this session (or ?intro=1), and motion allowed.
+ * Keep the keys in sync with src/lib/intro.ts.
+ */
+const INTRO_BOOT_SCRIPT = `(function(){try{
+var d=document.documentElement;
+var force=new URLSearchParams(location.search).get('intro')==='1';
+var pref=null;try{pref=localStorage.getItem('sumi-motion')}catch(e){}
+var still=pref?pref==='off':matchMedia('(prefers-reduced-motion: reduce)').matches;
+var seen=false;try{seen=sessionStorage.getItem('portfolio-intro-built')==='1'}catch(e){}
+if(!still&&(force||!seen))d.setAttribute('data-intro','pending');
+}catch(e){}})();`;
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
@@ -43,6 +57,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${anton.variable} ${manrope.variable} ${caveat.variable} antialiased`}
       suppressHydrationWarning
     >
+      <head>
+        {/* Runs before first paint so the build intro never flashes the finished page. */}
+        <script dangerouslySetInnerHTML={{ __html: INTRO_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-svh">
         <a
           href="#main"

@@ -46,7 +46,7 @@ export function Contact() {
     "mt-2 w-full rounded-2xl border border-hairline bg-washi/70 px-4 text-[15px] font-medium text-ink placeholder:text-ink-muted/60 focus:border-ink focus:outline-none";
 
   return (
-    <section id="contact" aria-labelledby="contact-title" className="relative scroll-mt-[72px] pb-16 pt-24 sm:pt-32">
+    <section id="contact" aria-labelledby="contact-title" className="relative scroll-mt-[72px] pb-28 pt-24 sm:pt-32">
       <div className="mx-auto max-w-[1600px] px-4 sm:px-8 lg:px-12">
         <SectionHeader
           index="04"

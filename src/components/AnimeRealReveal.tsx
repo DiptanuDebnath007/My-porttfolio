@@ -227,9 +227,9 @@ export function AnimeRealReveal({
     if (!stage || !bottom || !top || !imgs) return;
 
     const layout = () => {
-      const rect = stage.getBoundingClientRect();
-      const w = Math.max(1, rect.width);
-      const h = Math.max(1, rect.height);
+      // Layout size, unaffected by intro/parallax transforms.
+      const w = Math.max(1, stage.clientWidth);
+      const h = Math.max(1, stage.clientHeight);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       sizeRef.current = { w, h, dpr };
       for (const c of [bottom, top]) {
