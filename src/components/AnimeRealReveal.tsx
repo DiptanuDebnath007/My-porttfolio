@@ -1,0 +1,437 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useMotion } from "@/components/providers/MotionProvider";
+
+type Props = {
+  realSrc?: string;
+  animeSrc?: string;
+  alt?: string;
+  /** Spotlight radius in CSS px. */
+  radius?: number;
+  /** Soft edge width in CSS px. */
+  feather?: number;
+  /** How long the revealed area takes to heal, in ms. */
+  fadeOutDuration?: number;
+  /** Alignment of the anime layer relative to the photo (CSS px of the stage, and a scale factor). */
+  offsetX?: number;
+  offsetY?: number;
+  scale?: number;
+  className?: string;
+};
+
+type Status = "loading" | "ready" | "missing";
+
+type TrailPoint = { x: number; y: number; t: number };
+
+/** object-fit: cover geometry for an image inside a w×h box. */
+function coverRect(img: HTMLImageElement, w: number, h: number, offsetX = 0, offsetY = 0, scale = 1) {
+  const ir = img.naturalWidth / img.naturalHeight;
+  const br = w / h;
+  let dw: number;
+  let dh: number;
+  if (ir > br) {
+    dh = h;
+    dw = h * ir;
+  } else {
+    dw = w;
+    dh = w / ir;
+  }
+  dw *= scale;
+  dh *= scale;
+  return { x: (w - dw) / 2 + offsetX, y: (h - dh) / 2 + offsetY, w: dw, h: dh };
+}
+
+export function AnimeRealReveal({
+  realSrc = "/images/original-photo.png",
+  animeSrc = "/images/anime-portrait.png",
+  alt = "Portrait",
+  radius = 100,
+  feather = 45,
+  fadeOutDuration = 400,
+  offsetX = 0,
+  offsetY = 0,
+  scale = 1,
+  className = "",
+}: Props) {
+  const { motionEnabled } = useMotion();
+  const [status, setStatus] = useState<Status>("loading");
+  const [revealAll, setRevealAll] = useState(false);
+
+  const stageRef = useRef<HTMLDivElement>(null);
+  const bottomRef = useRef<HTMLCanvasElement>(null);
+  const topRef = useRef<HTMLCanvasElement>(null);
+  const badgeRef = useRef<HTMLDivElement>(null);
+
+  const imagesRef = useRef<{ real: HTMLImageElement; anime: HTMLImageElement } | null>(null);
+  const animeLayerRef = useRef<HTMLCanvasElement | null>(null);
+  const sizeRef = useRef({ w: 0, h: 0, dpr: 1 });
+
+  // All pointer state lives in refs; nothing here triggers a React render.
+  const pointerRef = useRef({
+    inside: false,
+    tx: 0,
+    ty: 0,
+    x: 0,
+    y: 0,
+    strength: 0,
+    lastTrailX: -1e4,
+    lastTrailY: -1e4,
+    touchIntent: "none" as "none" | "reveal" | "scroll",
+    startX: 0,
+    startY: 0,
+  });
+  const trailRef = useRef<TrailPoint[]>([]);
+  const rafRef = useRef(0);
+  const lastPointerTypeRef = useRef<string>("mouse");
+  const tickRef = useRef<(now: number) => void>(() => {});
+  const lastTimeRef = useRef(0);
+  const settingsRef = useRef({ radius, feather, fadeOutDuration, motionEnabled });
+
+  useEffect(() => {
+    settingsRef.current = { radius, feather, fadeOutDuration, motionEnabled };
+  }, [radius, feather, fadeOutDuration, motionEnabled]);
+
+  /* ---------------- Preload both layers ---------------- */
+  useEffect(() => {
+    let cancelled = false;
+    const real = new Image();
+    const anime = new Image();
+    let loaded = 0;
+    const onLoad = () => {
+      loaded += 1;
+      if (loaded === 2 && !cancelled) {
+        imagesRef.current = { real, anime };
+        setStatus("ready");
+      }
+    };
+    const onError = () => {
+      if (!cancelled) setStatus("missing");
+    };
+    real.onload = onLoad;
+    anime.onload = onLoad;
+    real.onerror = onError;
+    anime.onerror = onError;
+    real.decoding = "async";
+    anime.decoding = "async";
+    real.src = realSrc;
+    anime.src = animeSrc;
+    return () => {
+      cancelled = true;
+      real.onload = anime.onload = real.onerror = anime.onerror = null;
+    };
+  }, [realSrc, animeSrc]);
+
+  /* ---------------- Rendering ---------------- */
+  const renderFrame = useCallback(() => {
+    const top = topRef.current;
+    const layer = animeLayerRef.current;
+    if (!top || !layer) return;
+    const ctx = top.getContext("2d");
+    if (!ctx) return;
+    const { dpr } = sizeRef.current;
+    const p = pointerRef.current;
+    const { radius: r, feather: f, fadeOutDuration: fade } = settingsRef.current;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.globalCompositeOperation = "source-over";
+    ctx.clearRect(0, 0, top.width, top.height);
+    ctx.drawImage(layer, 0, 0);
+
+    const now = performance.now();
+    const trail = trailRef.current;
+    while (trail.length && now - trail[0].t > fade * 1.6) trail.shift();
+    if (p.strength <= 0.001 && !trail.length) return;
+
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const hole = (x: number, y: number, rad: number, alpha: number) => {
+      if (alpha <= 0.002 || rad <= 1) return;
+      const outer = rad + f;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, outer);
+      g.addColorStop(0, `rgba(0,0,0,${alpha})`);
+      g.addColorStop(Math.max(0, Math.min(0.98, rad / outer)), `rgba(0,0,0,${alpha * 0.92})`);
+      g.addColorStop(1, "rgba(0,0,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, outer, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    // Decaying trail of recent pointer positions.
+    for (const pt of trail) {
+      const life = 1 - (now - pt.t) / (fade * 1.6);
+      hole(pt.x, pt.y, r * (0.45 + 0.4 * life), life * 0.75 * Math.max(p.strength, 0.35));
+    }
+    // Main spotlight.
+    hole(p.x, p.y, r, p.strength);
+
+    ctx.globalCompositeOperation = "source-over";
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+  }, []);
+
+  const tick = useCallback(
+    (now: number) => {
+      const p = pointerRef.current;
+      const { fadeOutDuration: fade, motionEnabled: motion } = settingsRef.current;
+      const dt = lastTimeRef.current ? now - lastTimeRef.current : 16;
+      lastTimeRef.current = now;
+
+      // Cursor lag (none when motion is off).
+      const k = motion ? 1 - Math.pow(0.001, dt / 1000 / 0.35) : 1;
+      p.x += (p.tx - p.x) * k;
+      p.y += (p.ty - p.y) * k;
+
+      // Strength eases in while inside, heals over fadeOutDuration after leaving.
+      const step = dt / Math.max(1, fade);
+      p.strength = p.inside ? Math.min(1, p.strength + step * 2.5) : Math.max(0, p.strength - step);
+
+      // Magnetic badge follows with its own lag.
+      const badge = badgeRef.current;
+      if (badge) {
+        badge.style.transform = `translate3d(${p.x + 46}px, ${p.y + 46}px, 0) translate(-50%, -50%) scale(${0.6 + 0.4 * p.strength})`;
+        badge.style.opacity = String(p.strength);
+      }
+
+      renderFrame();
+
+      if (p.inside || p.strength > 0 || trailRef.current.length) {
+        rafRef.current = requestAnimationFrame((t) => tickRef.current(t));
+      } else {
+        rafRef.current = 0;
+        lastTimeRef.current = 0;
+      }
+    },
+    [renderFrame],
+  );
+
+  useEffect(() => {
+    tickRef.current = tick;
+  }, [tick]);
+
+  const ensureLoop = useCallback(() => {
+    if (!rafRef.current) {
+      lastTimeRef.current = 0;
+      rafRef.current = requestAnimationFrame((t) => tickRef.current(t));
+    }
+  }, []);
+
+  /* ---------------- Layout & canvas sizing ---------------- */
+  useEffect(() => {
+    if (status !== "ready") return;
+    const stage = stageRef.current;
+    const bottom = bottomRef.current;
+    const top = topRef.current;
+    const imgs = imagesRef.current;
+    if (!stage || !bottom || !top || !imgs) return;
+
+    const layout = () => {
+      const rect = stage.getBoundingClientRect();
+      const w = Math.max(1, rect.width);
+      const h = Math.max(1, rect.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      sizeRef.current = { w, h, dpr };
+      for (const c of [bottom, top]) {
+        c.width = Math.round(w * dpr);
+        c.height = Math.round(h * dpr);
+      }
+      const bctx = bottom.getContext("2d");
+      if (bctx) {
+        bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        bctx.imageSmoothingQuality = "high";
+        const r = coverRect(imgs.real, w, h);
+        bctx.drawImage(imgs.real, r.x, r.y, r.w, r.h);
+      }
+      const layer = animeLayerRef.current ?? document.createElement("canvas");
+      layer.width = top.width;
+      layer.height = top.height;
+      const lctx = layer.getContext("2d");
+      if (lctx) {
+        lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        lctx.imageSmoothingQuality = "high";
+        const r = coverRect(imgs.anime, w, h, offsetX, offsetY, scale);
+        lctx.drawImage(imgs.anime, r.x, r.y, r.w, r.h);
+      }
+      animeLayerRef.current = layer;
+      renderFrame();
+    };
+
+    const ro = new ResizeObserver(layout);
+    ro.observe(stage);
+    layout();
+    return () => {
+      ro.disconnect();
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = 0;
+    };
+  }, [status, offsetX, offsetY, scale, renderFrame]);
+
+  /* ---------------- Pointer handling ---------------- */
+  const localPoint = (e: React.PointerEvent) => {
+    const rect = stageRef.current!.getBoundingClientRect();
+    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
+  };
+
+  const pushTrail = (x: number, y: number) => {
+    const p = pointerRef.current;
+    if (Math.hypot(x - p.lastTrailX, y - p.lastTrailY) > 10) {
+      trailRef.current.push({ x, y, t: performance.now() });
+      if (trailRef.current.length > 24) trailRef.current.shift();
+      p.lastTrailX = x;
+      p.lastTrailY = y;
+    }
+  };
+
+  const onPointerEnter = (e: React.PointerEvent) => {
+    if (status !== "ready" || !motionEnabled || e.pointerType === "touch") return;
+    const p = pointerRef.current;
+    const { x, y } = localPoint(e);
+    p.inside = true;
+    p.tx = x;
+    p.ty = y;
+    if (p.strength <= 0.01) {
+      p.x = x;
+      p.y = y;
+    }
+    ensureLoop();
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    if (status !== "ready" || !motionEnabled) return;
+    const p = pointerRef.current;
+    const { x, y } = localPoint(e);
+
+    if (e.pointerType === "touch") {
+      if (p.touchIntent === "none") {
+        const dx = Math.abs(x - p.startX);
+        const dy = Math.abs(y - p.startY);
+        if (dx < 6 && dy < 6) return;
+        p.touchIntent = dx > dy ? "reveal" : "scroll";
+        if (p.touchIntent === "reveal") {
+          p.inside = true;
+          p.x = x;
+          p.y = y;
+        }
+      }
+      if (p.touchIntent !== "reveal") return;
+    }
+
+    p.inside = true;
+    p.tx = x;
+    p.ty = y;
+    pushTrail(x, y);
+    ensureLoop();
+  };
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    lastPointerTypeRef.current = e.pointerType;
+    if (status !== "ready") return;
+    if (e.pointerType !== "touch") return;
+    const p = pointerRef.current;
+    const { x, y } = localPoint(e);
+    p.touchIntent = "none";
+    p.startX = x;
+    p.startY = y;
+    p.tx = x;
+    p.ty = y;
+  };
+
+  const onPointerLeave = () => {
+    const p = pointerRef.current;
+    p.inside = false;
+    p.touchIntent = "none";
+    ensureLoop();
+  };
+
+  const toggleAll = () => setRevealAll((v) => !v);
+
+  /* ---------------- Placeholder ---------------- */
+  if (status === "missing") {
+    return (
+      <figure className={`relative ${className}`}>
+        <div className="relative flex aspect-[2/3] w-full flex-col justify-between overflow-hidden rounded-[28px] border-2 border-dashed border-ink/30 bg-washi-deep/70 p-6 text-ink">
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-vermilion">Portrait layers missing</p>
+            <p className="text-sm leading-relaxed text-ink-muted">
+              Place both aligned images in <code className="rounded bg-ink/5 px-1">public/images/</code>:
+            </p>
+          </div>
+          <div className="relative mx-auto h-1/2 w-3/4">
+            <div className="absolute inset-0 translate-x-3 translate-y-3 rounded-2xl border border-ink/30 bg-washi p-3 text-xs">
+              <span className="font-bold">Bottom</span> · original-photo.png
+            </div>
+            <div className="absolute inset-0 rounded-2xl border border-ink bg-washi/90 p-3 text-xs">
+              <span className="font-bold">Top</span> · anime-portrait.png
+            </div>
+          </div>
+          <p className="text-xs leading-relaxed text-ink-muted">
+            Same framing and size for both. Fine-tune with the <code>offsetX</code>, <code>offsetY</code> and{" "}
+            <code>scale</code> props.
+          </p>
+        </div>
+      </figure>
+    );
+  }
+
+  const interactiveHint = motionEnabled
+    ? "Move your cursor to reveal the real me."
+    : "Tap the portrait to reveal the real me.";
+
+  return (
+    <figure className={`relative ${className}`}>
+      <div
+        ref={stageRef}
+        role="button"
+        tabIndex={0}
+        aria-pressed={revealAll}
+        aria-label={`${alt}. Illustrated portrait; press to ${revealAll ? "show the illustration" : "reveal the photograph"}.`}
+        className="group relative aspect-[2/3] w-full select-none overflow-hidden rounded-[28px] bg-washi-deep md:cursor-none"
+        style={{ touchAction: "pan-y" }}
+        onPointerEnter={onPointerEnter}
+        onPointerMove={onPointerMove}
+        onPointerDown={onPointerDown}
+        onPointerLeave={onPointerLeave}
+        onPointerCancel={onPointerLeave}
+        onPointerUp={(e) => e.pointerType === "touch" && onPointerLeave()}
+        onClick={() => {
+          if (!motionEnabled || lastPointerTypeRef.current === "touch") toggleAll();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggleAll();
+          }
+        }}
+      >
+        <canvas ref={bottomRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
+        <canvas
+          ref={topRef}
+          className="absolute inset-0 h-full w-full transition-opacity duration-500"
+          style={{ opacity: revealAll ? 0 : 1 }}
+          aria-hidden="true"
+        />
+        {status === "loading" && (
+          <div className="absolute inset-0 animate-pulse bg-gradient-to-b from-washi-deep to-washi" aria-hidden="true" />
+        )}
+        {/* Hairline frame. */}
+        <div className="pointer-events-none absolute inset-0 rounded-[28px] ring-1 ring-inset ring-ink/10" aria-hidden="true" />
+        {/* Magnetic REVEAL badge (fine pointers only). */}
+        <div
+          ref={badgeRef}
+          className="pointer-events-none absolute left-0 top-0 hidden h-[68px] w-[68px] items-center justify-center rounded-full bg-ink text-[10px] font-extrabold tracking-[0.22em] text-washi opacity-0 shadow-lg md:flex"
+          aria-hidden="true"
+        >
+          REVEAL
+        </div>
+      </div>
+      <figcaption className="hand mt-3 flex items-center justify-center gap-2 text-center text-xl text-ink-muted">
+        <span aria-hidden="true">↖</span>
+        <span className="hidden md:inline">{interactiveHint}</span>
+        <span className="md:hidden">
+          {motionEnabled ? "Swipe sideways or tap to reveal the real me." : "Tap to reveal the real me."}
+        </span>
+      </figcaption>
+    </figure>
+  );
+}
