@@ -211,7 +211,7 @@ export function Work() {
                   <button
                     type="button"
                     onClick={open(p, "archive")}
-                    className="ink-card group flex h-full w-full flex-col rounded-[20px] bg-washi/60 p-3 text-left backdrop-blur-[2px] hover:-translate-y-1"
+                    className="ink-card group flex h-full w-full flex-col rounded-[20px] bg-washi/75 p-3 text-left hover:-translate-y-1"
                   >
                     <motion.div layoutId={`archive-${p.slug}`} className="overflow-hidden rounded-[14px]">
                       <InkCover project={p} className="aspect-[16/10] h-auto w-full" />

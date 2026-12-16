@@ -22,7 +22,7 @@ export function Skills() {
             <article
               data-build-part=""
               key={group.title}
-              className="ink-card group relative overflow-hidden rounded-[22px] bg-washi/60 p-6 backdrop-blur-[2px] sm:p-8"
+              className="ink-card group relative overflow-hidden rounded-[22px] bg-washi/75 p-6 sm:p-8"
             >
               <span
                 className="pointer-events-none absolute -right-4 -top-6 select-none text-[9rem] font-black leading-none text-ink/[0.05] transition-colors duration-500 group-hover:text-vermilion/15"

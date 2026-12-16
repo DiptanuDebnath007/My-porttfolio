@@ -139,7 +139,7 @@ export function Contact() {
           <form
             data-build-part=""
             onSubmit={onSubmit}
-            className="ink-card relative rounded-[26px] bg-washi/60 p-5 backdrop-blur-[2px] sm:p-8 lg:col-span-7"
+            className="ink-card relative rounded-[26px] bg-washi/75 p-5 sm:p-8 lg:col-span-7"
             aria-describedby="brief-note"
             aria-busy={status === "sending"}
           >

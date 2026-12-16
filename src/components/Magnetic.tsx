@@ -24,13 +24,23 @@ export function Magnetic({
   const sx = useSpring(x, { stiffness: 220, damping: 20 });
   const sy = useSpring(y, { stiffness: 220, damping: 20 });
 
-  const onMove = (e: React.PointerEvent) => {
+  // Centre measured once per hover (before the element starts moving), never per move.
+  const centre = useRef<{ x: number; y: number } | null>(null);
+  const onEnter = (e: React.PointerEvent) => {
     if (!motionEnabled || e.pointerType !== "mouse" || !ref.current) return;
     const r = ref.current.getBoundingClientRect();
-    x.set((e.clientX - (r.left + r.width / 2)) * strength);
-    y.set((e.clientY - (r.top + r.height / 2)) * strength);
+    centre.current = { x: r.left + r.width / 2 - sx.get(), y: r.top + r.height / 2 - sy.get() };
+  };
+  const onMove = (e: React.PointerEvent) => {
+    if (!motionEnabled || e.pointerType !== "mouse") return;
+    if (!centre.current) onEnter(e);
+    const c = centre.current;
+    if (!c) return;
+    x.set((e.clientX - c.x) * strength);
+    y.set((e.clientY - c.y) * strength);
   };
   const reset = () => {
+    centre.current = null;
     x.set(0);
     y.set(0);
   };
@@ -40,6 +50,7 @@ export function Magnetic({
       ref={ref}
       className={`inline-flex ${className}`}
       style={motionEnabled ? { x: sx, y: sy } : undefined}
+      onPointerEnter={onEnter}
       onPointerMove={onMove}
       onPointerLeave={reset}
     >

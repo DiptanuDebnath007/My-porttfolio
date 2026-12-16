@@ -37,7 +37,7 @@ export function Lab() {
         />
         <ul className="mt-12 grid gap-4 md:grid-cols-3">
           {LOVES.map(({ icon: Icon, title, body }) => (
-            <li key={title} data-build-part="" className="ink-card rounded-[20px] bg-washi/60 p-6 backdrop-blur-[2px]">
+            <li key={title} data-build-part="" className="ink-card rounded-[20px] bg-washi/75 p-6">
               <Icon size={22} className="text-vermilion" aria-hidden="true" />
               <h3 className="display mt-4 text-3xl text-ink">{title}</h3>
               <p className="mt-2 text-[15px] leading-relaxed text-ink-muted">{body}</p>

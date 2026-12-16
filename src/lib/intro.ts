@@ -5,7 +5,8 @@ import { useSyncExternalStore } from "react";
 /**
  * Build state lives on <html> so CSS can style it before React hydrates:
  *  - data-intro:      hero intro      pending → building → retiring → (removed)
- *  - data-site-build: rest of the site pending → active → (removed)
+ *  - data-site-build: rest of the site pending → active → retiring → (removed)
+ *    (pending/active lock the page; retiring is the flight home, already unlocked)
  * Keep the keys in sync with INTRO_BOOT_SCRIPT in src/app/layout.tsx.
  */
 export const INTRO_SESSION_KEY = "portfolio-intro-built";
@@ -15,7 +16,7 @@ export const SITE_SESSION_KEY = "portfolio-full-build-done";
 export const HOUSE_OPEN_EVENT = "tinyhouse:open";
 
 export type IntroPhase = "pending" | "building" | "retiring" | "done";
-export type SitePhase = "pending" | "active" | "done";
+export type SitePhase = "pending" | "active" | "retiring" | "done";
 
 export function readIntroPhase(): IntroPhase {
   const v = document.documentElement.getAttribute("data-intro");
@@ -30,7 +31,7 @@ export function setIntroPhase(phase: IntroPhase) {
 
 export function readSitePhase(): SitePhase {
   const v = document.documentElement.getAttribute("data-site-build");
-  return v === "pending" || v === "active" ? v : "done";
+  return v === "pending" || v === "active" || v === "retiring" ? v : "done";
 }
 
 export function setSitePhase(phase: SitePhase) {

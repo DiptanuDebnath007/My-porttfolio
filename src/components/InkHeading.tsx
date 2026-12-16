@@ -105,13 +105,24 @@ export function InkHeading({ as = "h2", children, className = "", id }: Props) {
     let hovered = false;
     let lastSpawn = { x: -1e4, y: -1e4, t: 0 };
     const pointer = { x: 0, y: 0 };
+    /** Heading position in page coordinates: pointer moves never read layout. */
+    let origin = { x: 0, y: 0 };
     let fontsReady = false;
+    // The displacement filter is only attached while there is ink to displace; an idle
+    // heading is a plain, empty canvas the compositor can skip.
+    let filterOn = false;
+    const setFilter = (on: boolean) => {
+      if (on === filterOn) return;
+      filterOn = on;
+      ink.style.filter = on ? "url(#ink-spill)" : "";
+    };
 
     const measure = () => {
       const rect = host.getBoundingClientRect();
       w = rect.width;
       h = rect.height;
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      origin = { x: rect.left + window.scrollX, y: rect.top + window.scrollY };
       for (const c of [ink, glyphCanvas, mask]) {
         c.width = Math.round((w + BLEED * 2) * dpr);
         c.height = Math.round((h + BLEED * 2) * dpr);
@@ -243,22 +254,30 @@ export function InkHeading({ as = "h2", children, className = "", id }: Props) {
       render(now);
       if (hovered || drops.length) raf = requestAnimationFrame(loop);
       else {
+        // Nothing left: stop the loop entirely and drop the filter.
         raf = 0;
         render(now);
+        setFilter(false);
       }
     };
 
     const ensureLoop = () => {
-      if (!raf) raf = requestAnimationFrame(loop);
+      if (!raf) {
+        setFilter(true);
+        raf = requestAnimationFrame(loop);
+      }
     };
 
-    const local = (e: PointerEvent) => {
-      const rect = host.getBoundingClientRect();
-      return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-    };
+    const local = (e: PointerEvent) => ({
+      x: e.clientX + window.scrollX - origin.x,
+      y: e.clientY + window.scrollY - origin.y,
+    });
 
     const onEnter = (e: PointerEvent) => {
       hovered = true;
+      // Re-anchor once per hover (cheap, and robust to layout shifts above the heading).
+      const rect = host.getBoundingClientRect();
+      origin = { x: rect.left + window.scrollX, y: rect.top + window.scrollY };
       const p = local(e);
       pointer.x = p.x;
       pointer.y = p.y;
@@ -294,9 +313,14 @@ export function InkHeading({ as = "h2", children, className = "", id }: Props) {
       ensureLoop();
     };
 
-    const ro = new ResizeObserver(measure);
+    let resizeTimer = 0;
+    const ro = new ResizeObserver(() => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(measure, 100);
+    });
     ro.observe(host);
     let cancelled = false;
+    measure();
     document.fonts.ready.then(() => {
       if (cancelled) return;
       fontsReady = true;
@@ -311,7 +335,9 @@ export function InkHeading({ as = "h2", children, className = "", id }: Props) {
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      window.clearTimeout(resizeTimer);
       ro.disconnect();
+      setFilter(false);
       host.removeEventListener("pointerenter", onEnter);
       host.removeEventListener("pointermove", onMove);
       host.removeEventListener("pointerleave", onLeave);
@@ -337,7 +363,7 @@ export function InkHeading({ as = "h2", children, className = "", id }: Props) {
         ref={inkRef}
         aria-hidden="true"
         className="pointer-events-none absolute"
-        style={{ ...canvasStyle, filter: "url(#ink-spill)" }}
+        style={canvasStyle}
       />
       <canvas ref={glyphRef} aria-hidden="true" className="pointer-events-none absolute" style={canvasStyle} />
     </Tag>

@@ -16,17 +16,18 @@ import { mulberry32 } from "@/lib/maple";
 /**
  * The builder cursors.
  *
- * 1. Hero intro (first visit per session): the swarm traces the ensō logo, builds the
- *    header and hero ([data-build-step]) while the page is locked, then waits at the fold.
- * 2. Scroll build: every [data-build-part] inside a [data-build-section] starts as a faint
- *    sketch. Two cursor teams fly to each part as it scrolls into view, in page order, and
- *    assemble it. Parts the visitor scrolls past are completed instantly — scroll is never
- *    blocked or hijacked.
- * 3. When the last part (the footer) is built, the flock flies home into the tiny house.
+ * First visit per session, the whole page is locked (no scrolling, no pointer input on the
+ * content) and every section starts hidden:
+ * 1. Hero: the swarm traces the ensō logo and builds the header and hero ([data-build-step]).
+ * 2. Auto-scroll: the page scrolls itself down one screen at a time; the swarm builds every
+ *    [data-build-part] on that screen ([data-build-section] marks the sections), then moves on,
+ *    down to the footer.
+ * 3. The page glides back to the top, control is handed back, and the flock flies home into
+ *    the tiny house.
+ * Skip intro / Escape finishes everything at once. Reduced motion never locks.
  *
- * One requestAnimationFrame loop writes transforms to refs. Cursor paths live in either
- * viewport space or page space (so cursors working on content scroll with it); target
- * rects are measured once when each task starts.
+ * One requestAnimationFrame loop drives the scroll position and writes cursor transforms to
+ * refs. Cursor paths live in viewport or page space; target rects are measured once per task.
  */
 
 const CURSORS = [
@@ -59,9 +60,11 @@ const STEP_START = 1450;
 const STEP_GAP = 400;
 const FLY = 340;
 const WORK: Record<Kind, number> = { drag: 360, draw: 520, resize: 400, click: 340 };
-// Scroll build & retire (ms).
-const PART_FLY = 420;
-const PART_WORK = 380;
+// Auto-scroll build & retire (ms).
+const PART_FLY = 360;
+const PART_WORK = 300;
+/** Keep built content clear of the fixed header. */
+const HEADER_CLEARANCE = 84;
 const RETIRE = 720;
 const RETIRE_STAGGER = 45;
 
@@ -143,10 +146,9 @@ export function CursorBuilderIntro() {
     let started = false;
     let finished = false;
     let locked = false;
-    let io: IntersectionObserver | null = null;
     const timers: number[] = [];
 
-    /* ---------------- Locking (hero only) ---------------- */
+    /* ---------------- Locking (whole build) ---------------- */
     const preventScroll = (e: Event) => {
       e.preventDefault();
       e.stopPropagation();
@@ -154,24 +156,23 @@ export function CursorBuilderIntro() {
     const SCROLL_KEYS = new Set([" ", "ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End"]);
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        finishAll();
+        finishAll(true);
         return;
       }
       if (SCROLL_KEYS.has(e.key) && e.target !== skipRef.current) e.preventDefault();
     };
+    let prevRestoration: ScrollRestoration = "auto";
     const lock = () => {
+      if (locked) return;
       locked = true;
       lockables().forEach((el) => el.setAttribute("inert", ""));
       window.addEventListener("wheel", preventScroll, { capture: true, passive: false });
       window.addEventListener("touchmove", preventScroll, { capture: true, passive: false });
       window.addEventListener("keydown", onKey, { capture: true });
-      const lenis = lenisRef.current;
-      if (lenis) {
-        lenis.scrollTo(0, { immediate: true, force: true });
-        lenis.stop();
-      } else {
-        window.scrollTo(0, 0);
-      }
+      prevRestoration = history.scrollRestoration;
+      history.scrollRestoration = "manual";
+      jumpToTop();
+      lenisRef.current?.stop();
     };
     const unlock = () => {
       if (!locked) return;
@@ -180,12 +181,20 @@ export function CursorBuilderIntro() {
       window.removeEventListener("wheel", preventScroll, { capture: true });
       window.removeEventListener("touchmove", preventScroll, { capture: true });
       window.removeEventListener("keydown", onKey, { capture: true });
+      history.scrollRestoration = prevRestoration;
+      // Lenis re-reads the native position on start, so programmatic scrolling stays in sync.
       lenisRef.current?.start();
     };
+    function jumpToTop() {
+      const lenis = lenisRef.current;
+      if (lenis) lenis.scrollTo(0, { immediate: true, force: true });
+      window.scrollTo({ top: 0, behavior: "instant" });
+    }
 
     /* ---------------- Completion ---------------- */
     const revealPart = (part: HTMLElement) => {
       part.removeAttribute("data-part-active");
+      part.removeAttribute("data-part-queued");
       part.setAttribute("data-part-built", "");
       const section = part.closest<HTMLElement>("[data-build-section]");
       if (section && !section.hasAttribute("data-built")) {
@@ -204,17 +213,21 @@ export function CursorBuilderIntro() {
       if (sealRef.current) sealRef.current.style.opacity = "0";
     };
 
-    /** Skip / motion off / unmount: finish every build immediately. */
-    function finishAll() {
+    /** Skip / Escape / motion off / unmount: finish every build immediately. */
+    function finishAll(fromSkip = false) {
       if (finished) return;
       finished = true;
       cancelAnimationFrame(raf);
       cancelAnimationFrame(startRaf);
-      io?.disconnect();
-      unlock();
       hideOverlay();
       heroTargets().forEach((el) => el.setAttribute("data-built", ""));
       allParts().forEach(revealPart);
+      if (fromSkip) {
+        jumpToTop();
+        // The builders "dock": the house peeks out of the wall to take them in.
+        window.dispatchEvent(new Event(HOUSE_OPEN_EVENT));
+      }
+      unlock();
       markIntroSeen();
       markSiteBuilt();
       const softly = started && readIntroPhase() !== "done";
@@ -228,7 +241,7 @@ export function CursorBuilderIntro() {
       }
     }
 
-    skipHandlerRef.current = () => finishAll();
+    skipHandlerRef.current = () => finishAll(true);
 
     if (!motionEnabled) {
       finishAll();
@@ -249,12 +262,18 @@ export function CursorBuilderIntro() {
       const now = () => performance.now() - T0;
       const clampX = (x: number) => Math.min(vw - 14, Math.max(14, x));
       const clampV = (v: Vec): Vec => ({ x: clampX(v.x), y: Math.min(vh - 14, Math.max(14, v.y)) });
+      const partFly = mobile ? PART_FLY * 0.85 : PART_FLY;
+      const partWork = mobile ? PART_WORK * 0.8 : PART_WORK;
 
       const plans: Seg[][] = Array.from({ length: count }, () => []);
       const tilt = new Float32Array(count);
       const prevX = new Float32Array(count);
       const events: Array<{ t: number; run: () => void; done?: boolean }> = [];
       const at = (t: number, run: () => void) => events.push({ t, run });
+
+      // Everything stays hidden and the page stays locked until the whole build is done.
+      lock();
+      setSitePhase("active");
 
       const pose = (i: number, t: number): Pose => {
         const segs = plans[i];
@@ -285,12 +304,36 @@ export function CursorBuilderIntro() {
         return door ? { x: door.x + door.width / 2, y: door.y + door.height * 0.7 } : { x: 40, y: vh - 40 };
       };
 
-      /* ----- Phase 3: retire into the house ----- */
+      /* ----- Programmatic scroll, advanced by the render loop ----- */
+      let scrollTween: { from: number; to: number; t0: number; t1: number } | null = null;
+      const scrollPage = (to: number, t: number, dur: number) => {
+        scrollTween = { from: window.scrollY, to, t0: t, t1: t + dur };
+      };
+      /** While the page scrolls, the flock rides along in viewport space like a camera crew. */
+      const ride = (t: number, dur: number, home = false) => {
+        const h = window.innerHeight;
+        for (let i = 0; i < count; i++) {
+          const p = posIn(i, t, "view");
+          const to = home
+            ? { x: clampX(36 + vw * (0.06 + 0.3 * ((i + 0.5) / count)) + (rnd() - 0.5) * 24), y: h * (0.56 + rnd() * 0.22) }
+            : { x: clampX(p.x + (rnd() - 0.5) * 50), y: Math.min(h * 0.8, Math.max(h * 0.32, p.y)) + (rnd() - 0.5) * 36 };
+          const from = { x: p.x, y: p.y };
+          replan(i, [
+            { t0: t, t1: t + dur, space: "view", from, to, ctrl: { x: (from.x + to.x) / 2, y: (from.y + to.y) / 2 + (rnd() - 0.5) * 60 }, s0: p.scale, s1: 0.92, o0: p.opacity, o1: 1, ease: easeInOut },
+          ]);
+        }
+      };
+
+      /* ----- Phase 3: back to the top, then home into the house ----- */
       let retiring = false;
       const retire = (t: number) => {
         if (retiring) return;
         retiring = true;
-        io?.disconnect();
+        // Build complete and the page is back at the top: hand control back now.
+        unlock();
+        markIntroSeen();
+        markSiteBuilt();
+        setSitePhase("retiring");
         window.dispatchEvent(new Event(HOUSE_OPEN_EVENT));
         // Wait for the house to slide out of the wall, then fly in through the door.
         at(t + 420, () => {
@@ -308,8 +351,6 @@ export function CursorBuilderIntro() {
             end = Math.max(end, s0 + RETIRE);
           }
           at(end + 80, () => {
-            markIntroSeen();
-            markSiteBuilt();
             setSitePhase("done");
             finished = true;
             cancelAnimationFrame(raf);
@@ -318,32 +359,33 @@ export function CursorBuilderIntro() {
         });
       };
 
-      /* ----- Phase 2: scroll-triggered part building ----- */
-      type PartState = { eligible: boolean; passed: boolean; done: boolean };
-      const states = new Map<HTMLElement, PartState>();
-      let queue: HTMLElement[] = [];
-      const teams = [0, 1].map((k) => ({ busy: false, members: [] as number[], k }));
-      for (let i = 0; i < count; i++) teams[i % 2].members.push(i);
-      const activeTasks: Array<{ part: HTMLElement; team: (typeof teams)[number] }> = [];
-      let siteRunning = false;
-
-      const completePart = (part: HTMLElement) => {
-        const st = states.get(part);
-        if (st) st.done = true;
-        revealPart(part);
+      const returnHome = (t: number) => {
+        const sy = window.scrollY;
+        if (sy < 2) {
+          retire(t);
+          return;
+        }
+        // Quick but smooth: long pages don't get a proportionally long ride back.
+        const dur = Math.min(1500, Math.max(700, 520 + sy * 0.06));
+        scrollPage(0, t, dur);
+        ride(t, dur, true);
+        at(t + dur + 60, () => {
+          window.scrollTo({ top: 0, behavior: "instant" });
+          retire(now());
+        });
       };
 
-      const startTask = (part: HTMLElement, team: (typeof teams)[number], t: number) => {
-        team.busy = true;
-        activeTasks.push({ part, team });
+      /* ----- Phase 2: auto-scroll, building each screenful ----- */
+      let queue: HTMLElement[] = [];
+
+      const startTask = (part: HTMLElement, members: number[], t: number) => {
         part.setAttribute("data-part-active", "");
         const r = part.getBoundingClientRect();
-        const sy = window.scrollY;
-        const top = r.top + sy;
-        const n = team.members.length;
+        const top = r.top + window.scrollY;
+        const n = members.length;
         let lastEnd = t;
         let firstArrive = Infinity;
-        team.members.forEach((i, j) => {
+        members.forEach((i, j) => {
           const p = posIn(i, t, "page");
           const f = (j + 0.5) / n;
           const A: Vec = {
@@ -351,9 +393,9 @@ export function CursorBuilderIntro() {
             y: top + Math.min(r.height * 0.3, 34) + (j % 2) * Math.min(r.height * 0.35, 60),
           };
           const B: Vec = { x: clampX(A.x + 30 + rnd() * 34), y: A.y + 4 + rnd() * 8 };
-          const t1 = t + j * 35;
-          const arrive = t1 + PART_FLY;
-          const workEnd = arrive + PART_WORK;
+          const t1 = t + j * 22;
+          const arrive = t1 + partFly;
+          const workEnd = arrive + partWork;
           const ctrl = { x: (p.x + A.x) / 2 + (rnd() - 0.5) * 180, y: Math.min(p.y, A.y) - 40 - rnd() * 60 };
           replan(i, [
             { t0: t, t1, space: "page", from: p, to: p, s0: p.scale, s1: 1, o0: p.opacity, o1: p.opacity, ease: linear },
@@ -364,76 +406,84 @@ export function CursorBuilderIntro() {
           firstArrive = Math.min(firstArrive, arrive);
           lastEnd = Math.max(lastEnd, workEnd);
         });
-        at(firstArrive, () => completePart(part));
-        at(lastEnd + 40, () => {
-          team.busy = false;
-          const idx = activeTasks.findIndex((a) => a.part === part);
-          if (idx >= 0) activeTasks.splice(idx, 1);
-        });
+        at(firstArrive, () => revealPart(part));
+        return lastEnd;
       };
 
-      const beginSite = () => {
-        if (!sitePending) {
-          retire(now());
+      /** Build every unbuilt part that is on screen, in waves of ≥2 cursors per part. */
+      const buildChunk = (t: number) => {
+        const h = window.innerHeight;
+        const onScreen: Array<{ part: HTMLElement; top: number; left: number }> = [];
+        for (const part of queue) {
+          const r = part.getBoundingClientRect();
+          // Never leave anything hidden above the fold.
+          if (r.bottom <= HEADER_CLEARANCE * 0.5) revealPart(part);
+          else if (r.top < h * 0.9) onScreen.push({ part, top: r.top, left: r.left });
+        }
+        queue = queue.filter((p) => !p.hasAttribute("data-part-built") && !onScreen.some((o) => o.part === p));
+        if (!onScreen.length) {
+          nextChunk(t);
           return;
         }
-        setSitePhase("active");
-        siteRunning = true;
-        queue = allParts().filter((p) => !p.hasAttribute("data-part-built"));
-        queue.forEach((p) => states.set(p, { eligible: false, passed: false, done: false }));
-        io = new IntersectionObserver(
-          (entries) => {
-            for (const e of entries) {
-              const st = states.get(e.target as HTMLElement);
-              if (!st) continue;
-              st.eligible = e.isIntersecting;
-              st.passed = !e.isIntersecting && e.boundingClientRect.bottom < 0;
-            }
-          },
-          { rootMargin: "0px 0px -12% 0px" },
-        );
-        queue.forEach((p) => io!.observe(p));
+        // Visual order (masonry columns put DOM order out of reading order).
+        onScreen.sort((a, b) => a.top - b.top || a.left - b.left);
+        onScreen.forEach(({ part }) => part.setAttribute("data-part-queued", ""));
+        const perWave = Math.max(1, Math.floor(count / 2));
+        let waveStart = t;
+        let end = t;
+        for (let w = 0; w < onScreen.length; w += perWave) {
+          const wave = onScreen.slice(w, w + perWave);
+          let waveEnd = waveStart;
+          wave.forEach(({ part }, k) => {
+            const members: number[] = [];
+            for (let i = 0; i < count; i++) if (i % wave.length === k) members.push(i);
+            const startAt = waveStart + k * 70;
+            at(startAt, () => startTask(part, members, now()));
+            waveEnd = Math.max(waveEnd, startAt + partFly + partWork + 22 * members.length);
+          });
+          end = waveEnd;
+          // The next wave leaves as soon as this one has landed and started work.
+          waveStart = waveEnd - partWork * 0.5;
+        }
+        // Move on while the last team is still finishing its stroke.
+        at(end - partWork * 0.35, () => nextChunk(now()));
       };
 
-      const schedule = (t: number) => {
-        if (!siteRunning || retiring) return;
-        // Scrolled past while building or waiting: finish instantly, never leave content hidden.
-        for (const task of activeTasks) {
-          const st = states.get(task.part);
-          if (st && st.passed && !st.done) completePart(task.part);
+      /** Scroll so the next unbuilt part sits just under the header, then build that screen. */
+      function nextChunk(t: number) {
+        queue = queue.filter((p) => !p.hasAttribute("data-part-built"));
+        if (!queue.length) {
+          returnHome(t);
+          return;
         }
-        // A jump (fast fling, nav link, End key) can carry a part from below the screen to
-        // above it without it ever intersecting, so the observer never reports it. Anything
-        // still queued *before* the first on-screen part in page order has been passed too.
-        const firstVisible = queue.findIndex((p) => states.get(p)!.eligible);
-        queue = queue.filter((p, idx) => {
-          const st = states.get(p)!;
-          if (st.done) return false;
-          if (st.passed || (firstVisible > 0 && idx < firstVisible && !st.eligible)) {
-            completePart(p);
-            return false;
-          }
-          return true;
-        });
-        // Start the earliest parts that are on screen, in page order.
-        while (true) {
-          const team = teams.find((tm) => !tm.busy);
-          if (!team) break;
-          const idx = queue.findIndex((p) => states.get(p)!.eligible);
-          if (idx < 0) break;
-          const [part] = queue.splice(idx, 1);
-          startTask(part, team, t);
+        const h = window.innerHeight;
+        const sy = window.scrollY;
+        const r = queue[0].getBoundingClientRect();
+        let target = sy;
+        if (r.top < HEADER_CLEARANCE || r.top > h * 0.55) {
+          const max = Math.max(0, document.documentElement.scrollHeight - h);
+          target = Math.min(max, Math.max(0, r.top + sy - HEADER_CLEARANCE - h * 0.04));
         }
-        if (!queue.length && !activeTasks.length) {
-          siteRunning = false;
-          retire(t);
+        const dist = Math.abs(target - sy);
+        if (dist < 4) {
+          buildChunk(t);
+          return;
         }
+        const dur = Math.min(850, Math.max(400, 260 + dist * 0.28));
+        scrollPage(target, t, dur);
+        ride(t, dur);
+        at(t + dur + 20, () => buildChunk(now()));
+      }
+
+      const beginSite = (t: number) => {
+        if (!sitePending) allParts().forEach(revealPart);
+        queue = allParts().filter((p) => !p.hasAttribute("data-part-built"));
+        nextChunk(t);
       };
 
       /* ----- Phase 1: hero intro ----- */
       if (heroPending) {
         setIntroPhase("building");
-        lock();
         const rects = new Map<number, DOMRect>();
         heroTargets().forEach((el) => {
           const step = Number(el.dataset.buildStep);
@@ -610,15 +660,14 @@ export function CursorBuilderIntro() {
             if (el && el.dataset.state !== "active" && el.dataset.state !== "done") el.dataset.state = "idle";
           }),
         );
-        // Hero finished: hand the page back and start the scroll build.
+        // Hero finished: drop the hero skeleton styles (the page stays locked) and
+        // carry on down the page.
         at(lastWorkEnd + 80, () => {
           heroTargets().forEach((el) => el.setAttribute("data-built", ""));
-          unlock();
-          markIntroSeen();
           setIntroPhase("retiring");
           timers.push(window.setTimeout(() => setIntroPhase("done"), 700));
-          beginSite();
         });
+        at(lastWorkEnd + 420, () => beginSite(now()));
 
         // Seal animation is driven from the loop below.
         sealFrame = (t: number) => {
@@ -633,7 +682,7 @@ export function CursorBuilderIntro() {
         for (let i = 0; i < count; i++) {
           plans[i] = [{ t0: 0, t1: 1, space: "view", from: door, to: door, s0: 0.4, s1: 0.4, o0: 0, o1: 0, ease: linear }];
         }
-        beginSite();
+        beginSite(0);
       }
 
       /* ----- Render loop ----- */
@@ -641,14 +690,22 @@ export function CursorBuilderIntro() {
         if (finished) return;
         const t = now();
 
-        for (const ev of events) {
+        // Advance the programmatic scroll first so cursors render against this frame's position.
+        if (scrollTween) {
+          const k = clamp01((t - scrollTween.t0) / Math.max(1, scrollTween.t1 - scrollTween.t0));
+          const y = scrollTween.from + (scrollTween.to - scrollTween.from) * easeInOut(k);
+          window.scrollTo({ top: y, behavior: "instant" });
+          if (k >= 1) scrollTween = null;
+        }
+
+        for (let e = 0; e < events.length; e++) {
+          const ev = events[e];
           if (!ev.done && t >= ev.t) {
             ev.done = true;
             ev.run();
             if (finished) return;
           }
         }
-        schedule(t);
         sealFrame?.(t);
 
         const sy = window.scrollY;
@@ -681,7 +738,6 @@ export function CursorBuilderIntro() {
       skipHandlerRef.current = null;
       // Never started (StrictMode remount): the next mount starts it. Mid-flight: finish cleanly.
       if (started && !finished) finishAll();
-      io?.disconnect();
       unlock();
     };
   }, [motionEnabled, lenisRef]);

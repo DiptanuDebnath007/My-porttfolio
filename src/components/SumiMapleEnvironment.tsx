@@ -239,7 +239,9 @@ export function SumiMapleEnvironment() {
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    // 1.5× is indistinguishable for soft watercolour sprites and saves ~45% fill-rate on Retina.
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const host = canvas.parentElement ?? canvas;
     const rnd = mulberry32((Math.random() * 1e9) | 0);
 
     const sharp = PALETTES.map((p, i) => paintLeafSprite(p, 11 + i * 31, dpr));
@@ -275,14 +277,17 @@ export function SumiMapleEnvironment() {
     };
 
     const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      const nextW = Math.max(1, rect.width);
-      const nextH = Math.max(1, rect.height);
+      const nextW = Math.max(1, host.clientWidth);
+      const nextH = Math.max(1, host.clientHeight);
       const wasMobile = mobile;
       W = nextW;
       H = nextH;
       mobile = W < 768;
-      canvas.width = Math.round(W * dpr);
+      // Leaves and mist never travel past ~58% of the width (drifters fade out there), so the
+      // canvas only covers that strip instead of the whole screen.
+      const cw = Math.min(W, Math.ceil(W * 0.62 + 64));
+      canvas.style.width = `${cw}px`;
+      canvas.width = Math.round(cw * dpr);
       canvas.height = Math.round(H * dpr);
       if (!leaves.length || wasMobile !== mobile) populate();
       if (!motionEnabled) drawStatic();
@@ -412,7 +417,7 @@ export function SumiMapleEnvironment() {
     };
 
     const ro = new ResizeObserver(resize);
-    ro.observe(canvas);
+    ro.observe(host);
     resize();
 
     const onVisibility = () => (document.hidden ? stop() : start());
@@ -436,7 +441,7 @@ export function SumiMapleEnvironment() {
   return (
     <div className="pointer-events-none fixed inset-0 z-0" aria-hidden="true">
       <div className="washi-wash" />
-      <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
+      <canvas ref={canvasRef} className="absolute left-0 top-0 h-full w-full" />
       <MapleBranch />
     </div>
   );

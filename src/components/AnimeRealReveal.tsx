@@ -62,13 +62,25 @@ export function AnimeRealReveal({
   const [revealAll, setRevealAll] = useState(false);
 
   const stageRef = useRef<HTMLDivElement>(null);
-  const bottomRef = useRef<HTMLCanvasElement>(null);
-  const topRef = useRef<HTMLCanvasElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
   const badgeRef = useRef<HTMLDivElement>(null);
 
   const imagesRef = useRef<{ real: HTMLImageElement; anime: HTMLImageElement } | null>(null);
-  const animeLayerRef = useRef<HTMLCanvasElement | null>(null);
+  /**
+   * Offscreen layers, all at the visible canvas's backing size:
+   *  anime/real — each portrait pre-rendered once per resize;
+   *  mask       — the feathered reveal (cursor circle + trail + tap-to-reveal);
+   *  scratch    — the real photo clipped to the mask.
+   */
+  const layersRef = useRef<{
+    anime: HTMLCanvasElement;
+    real: HTMLCanvasElement;
+    mask: HTMLCanvasElement;
+    scratch: HTMLCanvasElement;
+  } | null>(null);
   const sizeRef = useRef({ w: 0, h: 0, dpr: 1 });
+  /** Stage position in page coordinates, so pointer moves never measure layout. */
+  const originRef = useRef({ x: 0, y: 0 });
 
   // All pointer state lives in refs; nothing here triggers a React render.
   const pointerRef = useRef({
@@ -78,6 +90,9 @@ export function AnimeRealReveal({
     x: 0,
     y: 0,
     strength: 0,
+    /** Tap/keyboard "reveal everything", eased 0..1. */
+    all: 0,
+    allTarget: 0,
     lastTrailX: -1e4,
     lastTrailY: -1e4,
     touchIntent: "none" as "none" | "reveal" | "scroll",
@@ -126,52 +141,86 @@ export function AnimeRealReveal({
   }, [realSrc, animeSrc]);
 
   /* ---------------- Rendering ---------------- */
+  /**
+   * Strictly masked composite: out = anime × (1 − m) + real × m.
+   * The real photo exists only where the mask m is non-zero, so its silhouette can never
+   * show around the illustration's edges while idle.
+   */
   const renderFrame = useCallback(() => {
-    const top = topRef.current;
-    const layer = animeLayerRef.current;
-    if (!top || !layer) return;
-    const ctx = top.getContext("2d");
+    const canvas = canvasRef.current;
+    const layers = layersRef.current;
+    if (!canvas || !layers) return;
+    const ctx = canvas.getContext("2d");
     if (!ctx) return;
     const { dpr } = sizeRef.current;
     const p = pointerRef.current;
     const { radius: r, feather: f, fadeOutDuration: fade } = settingsRef.current;
+    const W = canvas.width;
+    const H = canvas.height;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalCompositeOperation = "source-over";
-    ctx.clearRect(0, 0, top.width, top.height);
-    ctx.drawImage(layer, 0, 0);
+    ctx.clearRect(0, 0, W, H);
 
     const now = performance.now();
     const trail = trailRef.current;
     while (trail.length && now - trail[0].t > fade * 1.6) trail.shift();
-    if (p.strength <= 0.001 && !trail.length) return;
 
-    ctx.globalCompositeOperation = "destination-out";
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    // Idle: the illustration alone.
+    if (p.strength <= 0.001 && p.all <= 0.001 && !trail.length) {
+      ctx.drawImage(layers.anime, 0, 0);
+      return;
+    }
 
+    // 1. Mask.
+    const mctx = layers.mask.getContext("2d");
+    const sctx = layers.scratch.getContext("2d");
+    if (!mctx || !sctx) return;
+    mctx.setTransform(1, 0, 0, 1, 0, 0);
+    mctx.globalCompositeOperation = "source-over";
+    mctx.clearRect(0, 0, W, H);
+    if (p.all > 0.001) {
+      mctx.fillStyle = `rgba(0,0,0,${p.all})`;
+      mctx.fillRect(0, 0, W, H);
+    }
+    mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const hole = (x: number, y: number, rad: number, alpha: number) => {
       if (alpha <= 0.002 || rad <= 1) return;
       const outer = rad + f;
-      const g = ctx.createRadialGradient(x, y, 0, x, y, outer);
+      const g = mctx.createRadialGradient(x, y, 0, x, y, outer);
       g.addColorStop(0, `rgba(0,0,0,${alpha})`);
       g.addColorStop(Math.max(0, Math.min(0.98, rad / outer)), `rgba(0,0,0,${alpha * 0.92})`);
       g.addColorStop(1, "rgba(0,0,0,0)");
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(x, y, outer, 0, Math.PI * 2);
-      ctx.fill();
+      mctx.fillStyle = g;
+      mctx.beginPath();
+      mctx.arc(x, y, outer, 0, Math.PI * 2);
+      mctx.fill();
     };
-
-    // Decaying trail of recent pointer positions.
+    // Decaying trail of recent pointer positions, then the main spotlight.
     for (const pt of trail) {
       const life = 1 - (now - pt.t) / (fade * 1.6);
       hole(pt.x, pt.y, r * (0.45 + 0.4 * life), life * 0.75 * Math.max(p.strength, 0.35));
     }
-    // Main spotlight.
     hole(p.x, p.y, r, p.strength);
 
+    // 2. Real photo, clipped to the mask (source-in keeps it only where the mask has alpha).
+    sctx.setTransform(1, 0, 0, 1, 0, 0);
+    sctx.globalCompositeOperation = "source-over";
+    sctx.clearRect(0, 0, W, H);
+    sctx.drawImage(layers.mask, 0, 0);
+    sctx.globalCompositeOperation = "source-in";
+    sctx.drawImage(layers.real, 0, 0);
+    sctx.globalCompositeOperation = "source-over";
+
+    // 3. Illustration with the same feathered hole erased.
+    ctx.drawImage(layers.anime, 0, 0);
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.drawImage(layers.mask, 0, 0);
+
+    // 4. Add the masked photo: premultiplied sum = anime·(1−m) + real·m, a seamless crossfade.
+    ctx.globalCompositeOperation = "lighter";
+    ctx.drawImage(layers.scratch, 0, 0);
     ctx.globalCompositeOperation = "source-over";
-    ctx.setTransform(1, 0, 0, 1, 0, 0);
   }, []);
 
   const tick = useCallback(
@@ -190,6 +239,10 @@ export function AnimeRealReveal({
       const step = dt / Math.max(1, fade);
       p.strength = p.inside ? Math.min(1, p.strength + step * 2.5) : Math.max(0, p.strength - step);
 
+      // Tap-to-reveal crossfades over ~450ms (instantly with motion off).
+      const allStep = motion ? dt / 450 : 1;
+      p.all = p.allTarget > p.all ? Math.min(p.allTarget, p.all + allStep) : Math.max(p.allTarget, p.all - allStep);
+
       // Magnetic badge follows with its own lag.
       const badge = badgeRef.current;
       if (badge) {
@@ -199,7 +252,8 @@ export function AnimeRealReveal({
 
       renderFrame();
 
-      if (p.inside || p.strength > 0 || trailRef.current.length) {
+      const settling = p.all !== p.allTarget;
+      if (p.inside || p.strength > 0 || settling || trailRef.current.length) {
         rafRef.current = requestAnimationFrame((t) => tickRef.current(t));
       } else {
         rafRef.current = 0;
@@ -220,61 +274,80 @@ export function AnimeRealReveal({
     }
   }, []);
 
+  useEffect(() => {
+    pointerRef.current.allTarget = revealAll ? 1 : 0;
+    ensureLoop();
+  }, [revealAll, ensureLoop]);
+
   /* ---------------- Layout & canvas sizing ---------------- */
+  const measureOrigin = useCallback(() => {
+    const stage = stageRef.current;
+    if (!stage) return;
+    const rect = stage.getBoundingClientRect();
+    originRef.current = { x: rect.left + window.scrollX, y: rect.top + window.scrollY };
+  }, []);
+
   useEffect(() => {
     if (status !== "ready") return;
     const stage = stageRef.current;
-    const bottom = bottomRef.current;
-    const top = topRef.current;
+    const canvas = canvasRef.current;
     const imgs = imagesRef.current;
-    if (!stage || !bottom || !top || !imgs) return;
+    if (!stage || !canvas || !imgs) return;
 
+    const make = () => document.createElement("canvas");
+    const layers = layersRef.current ?? { anime: make(), real: make(), mask: make(), scratch: make() };
+    layersRef.current = layers;
+
+    let resizeTimer = 0;
     const layout = () => {
-      // Layout size, unaffected by intro/parallax transforms.
+      // Layout size, unaffected by intro transforms.
       const w = Math.max(1, stage.clientWidth);
       const h = Math.max(1, stage.clientHeight);
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       sizeRef.current = { w, h, dpr };
-      for (const c of [bottom, top]) {
-        c.width = Math.round(w * dpr);
-        c.height = Math.round(h * dpr);
+      const W = Math.round(w * dpr);
+      const H = Math.round(h * dpr);
+      for (const c of [canvas, layers.anime, layers.real, layers.mask, layers.scratch]) {
+        if (c.width !== W) c.width = W;
+        if (c.height !== H) c.height = H;
       }
-      const bctx = bottom.getContext("2d");
-      if (bctx) {
-        bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        bctx.imageSmoothingQuality = "high";
-        const r = coverRect(imgs.real, w, h);
-        bctx.drawImage(imgs.real, r.x, r.y, r.w, r.h);
-      }
-      const layer = animeLayerRef.current ?? document.createElement("canvas");
-      layer.width = top.width;
-      layer.height = top.height;
-      const lctx = layer.getContext("2d");
-      if (lctx) {
-        lctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        lctx.imageSmoothingQuality = "high";
-        const r = coverRect(imgs.anime, w, h, offsetX * w, offsetY * h, scale);
-        lctx.drawImage(imgs.anime, r.x, r.y, r.w, r.h);
-      }
-      animeLayerRef.current = layer;
+      const paint = (c: HTMLCanvasElement, img: HTMLImageElement, ox: number, oy: number, s: number) => {
+        const cx = c.getContext("2d");
+        if (!cx) return;
+        cx.setTransform(1, 0, 0, 1, 0, 0);
+        cx.clearRect(0, 0, W, H);
+        cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        cx.imageSmoothingQuality = "high";
+        const r = coverRect(img, w, h, ox, oy, s);
+        cx.drawImage(img, r.x, r.y, r.w, r.h);
+      };
+      paint(layers.real, imgs.real, 0, 0, 1);
+      paint(layers.anime, imgs.anime, offsetX * w, offsetY * h, scale);
+      measureOrigin();
       renderFrame();
     };
 
-    const ro = new ResizeObserver(layout);
+    // Debounced: a window drag-resize repaints the layers once it settles, not every frame.
+    const ro = new ResizeObserver(() => {
+      window.clearTimeout(resizeTimer);
+      resizeTimer = window.setTimeout(layout, 120);
+    });
     ro.observe(stage);
     layout();
     return () => {
       ro.disconnect();
+      window.clearTimeout(resizeTimer);
       cancelAnimationFrame(rafRef.current);
       rafRef.current = 0;
     };
-  }, [status, offsetX, offsetY, scale, renderFrame]);
+  }, [status, offsetX, offsetY, scale, renderFrame, measureOrigin]);
 
   /* ---------------- Pointer handling ---------------- */
-  const localPoint = (e: React.PointerEvent) => {
-    const rect = stageRef.current!.getBoundingClientRect();
-    return { x: e.clientX - rect.left, y: e.clientY - rect.top };
-  };
+  // Page-space origin + scroll offset: no layout reads while the pointer moves.
+  const localPoint = (e: React.PointerEvent) => ({
+    x: e.clientX + window.scrollX - originRef.current.x,
+    y: e.clientY + window.scrollY - originRef.current.y,
+  });
 
   const pushTrail = (x: number, y: number) => {
     const p = pointerRef.current;
@@ -288,6 +361,8 @@ export function AnimeRealReveal({
 
   const onPointerEnter = (e: React.PointerEvent) => {
     if (status !== "ready" || !motionEnabled || e.pointerType === "touch") return;
+    // Re-anchor once per hover in case anything above the portrait changed height.
+    measureOrigin();
     const p = pointerRef.current;
     const { x, y } = localPoint(e);
     p.inside = true;
@@ -331,6 +406,7 @@ export function AnimeRealReveal({
     lastPointerTypeRef.current = e.pointerType;
     if (status !== "ready") return;
     if (e.pointerType !== "touch") return;
+    measureOrigin();
     const p = pointerRef.current;
     const { x, y } = localPoint(e);
     p.touchIntent = "none";
@@ -414,13 +490,7 @@ export function AnimeRealReveal({
           }
         }}
       >
-        <canvas ref={bottomRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
-        <canvas
-          ref={topRef}
-          className="absolute inset-0 h-full w-full transition-opacity duration-500"
-          style={{ opacity: revealAll ? 0 : 1 }}
-          aria-hidden="true"
-        />
+        <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" aria-hidden="true" />
         {status === "loading" && (
           <div className="absolute inset-x-[18%] inset-y-[10%] animate-pulse rounded-[45%] bg-washi-deep/70" aria-hidden="true" />
         )}

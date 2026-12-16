@@ -171,16 +171,21 @@ html[data-motion="off"] *::after {
 /* data-intro on <html>: pending → building → retiring → (removed)     */
 /* ------------------------------------------------------------------ */
 
+/* The whole page is locked while the cursors build it (the Skip button lives outside). */
 html[data-intro="pending"],
-html[data-intro="building"] {
+html[data-intro="building"],
+html[data-site-build="pending"],
+html[data-site-build="active"] {
   overflow: hidden;
 }
-
-/* Lock the page while the cursors work (the Skip button lives outside). */
 html[data-intro="pending"] #main,
 html[data-intro="pending"] #site-header,
 html[data-intro="building"] #main,
-html[data-intro="building"] #site-header {
+html[data-intro="building"] #site-header,
+html[data-site-build="pending"] #main,
+html[data-site-build="pending"] #site-header,
+html[data-site-build="active"] #main,
+html[data-site-build="active"] #site-header {
   pointer-events: none;
 }
 
@@ -238,7 +243,8 @@ html[data-site-build] .intro-layer {
 }
 html[data-intro="pending"] .intro-skip,
 html[data-intro="building"] .intro-skip,
-html[data-site-build] .intro-skip {
+html[data-site-build="pending"] .intro-skip,
+html[data-site-build="active"] .intro-skip {
   opacity: 1;
   pointer-events: auto;
 }
@@ -294,8 +300,10 @@ html[data-site-build] .intro-skip {
 }
 
 /* ------------------------------------------------------------------ */
-/* Scroll-built sections: [data-build-section] > [data-build-part]     */
-/* Parts sit as faint sketches until a cursor team assembles them.     */
+/* Auto-built sections: [data-build-section] > [data-build-part]       */
+/* Parts are fully hidden until a cursor team assembles them. A part   */
+/* on the screen being built shows a wireframe (queued), then a solid  */
+/* vermilion frame while its team works (active).                     */
 /* ------------------------------------------------------------------ */
 
 html[data-site-build] [data-build-part] {
@@ -309,11 +317,11 @@ html[data-site-build] [data-build-part] > * {
     opacity 0.55s ease,
     transform 0.65s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-html[data-site-build] [data-build-part]:not([data-part-built]) {
+html[data-site-build] [data-build-part][data-part-queued]:not([data-part-built]) {
   outline-color: rgba(20, 20, 19, 0.22);
 }
 html[data-site-build] [data-build-part]:not([data-part-built]) > * {
-  opacity: 0.15;
+  opacity: 0;
 }
 html[data-site-build] [data-build-part]:not([data-part-built]):not([data-build-part="fade"]) > * {
   transform: translateY(14px) scale(0.985);
@@ -413,6 +421,7 @@ html[data-site-build="pending"] [data-build-part] > * {
   --gap: 14px;
   position: relative;
   overflow: hidden;
+  contain: layout paint;
   padding-block: 18px;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
   mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent);
@@ -428,7 +437,8 @@ html[data-site-build="pending"] [data-build-part] > * {
   animation-direction: reverse;
 }
 .marquee:hover .marquee-track,
-.marquee:focus-within .marquee-track {
+.marquee:focus-within .marquee-track,
+.marquee[data-offscreen] .marquee-track {
   animation-play-state: paused;
 }
 @keyframes marquee-scroll {
